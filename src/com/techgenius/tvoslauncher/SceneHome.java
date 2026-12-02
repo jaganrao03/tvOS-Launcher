@@ -397,11 +397,30 @@ final class SceneHome {
                 GradientDrawable ring = new GradientDrawable();
                 ring.setShape(GradientDrawable.OVAL);
                 ring.setColor(Color.TRANSPARENT);
-                ring.setStroke(dp(active ? 2 : 1), active ? Color.WHITE : 0x40FFFFFF);
+                ring.setStroke(dp(active ? 2.5f : 1), active ? Color.WHITE : 0x33FFFFFF);
                 av.setBackground(ring);
+                // Inactive profiles recede, the signed-in one is unmistakable: full brightness,
+                // a brighter/thicker ring, a slight lift and its name written out beside it.
+                av.setAlpha(active ? 1f : 0.42f);
+                av.setScaleX(active ? 1.12f : 1f);
+                av.setScaleY(active ? 1.12f : 1f);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(d, d);
                 if (whoBar.getChildCount() > 0) lp.leftMargin = dp(10);
                 whoBar.addView(av, lp);
+                if (active) {
+                    TextView nameTag = new TextView(host);
+                    Ui.textSize(nameTag, 12f);
+                    nameTag.setTypeface(Ui.font(host, "semibold"));
+                    nameTag.setTextColor(0xFFF7F8FA);
+                    nameTag.setShadowLayer(dp(4), 0f, dp(1), 0xB3000000);
+                    nameTag.setSingleLine(true);
+                    nameTag.setText(I18n.profileName(host, p.name));
+                    LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    nlp.leftMargin = dp(8);
+                    nlp.gravity = Gravity.CENTER_VERTICAL;
+                    whoBar.addView(nameTag, nlp);
+                }
             }
             return;
         }

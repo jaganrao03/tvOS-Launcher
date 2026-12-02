@@ -226,7 +226,7 @@ public final class Scenes {
         int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
         return new Spec(TIME_OF_DAY_ID, "Time of Day", "G\u00fcn\u00fcn Saati",
                 "backgrounds/" + timeOfDayFile(hour, nowMs), null, null,
-                false, false, false, 68f, 190f, 48f, 45f, 52f, false);
+                false, false, false, 68f, 150f, 48f, 45f, 52f, false);
     }
 
     public static String baseSceneId(String id) {
@@ -258,7 +258,7 @@ public final class Scenes {
             for (String[] row : CLASSIC_PHOTOS) {
                 if (row[0].equals(file)) {
                     return new Spec(id, row[1], row[2], "backgrounds/" + file, null, null,
-                            false, false, false, 68f, 190f, 48f, 45f, 52f, false);
+                            false, false, false, 68f, 150f, 48f, 45f, 52f, false);
                 }
             }
         }
@@ -266,7 +266,7 @@ public final class Scenes {
             for (String[] row : CLASSIC_GRADIENTS) {
                 if (row[0].equals(id)) {
                     return new Spec(id, row[1], row[2], null, null, null,
-                            false, false, false, 68f, 190f, 48f, 45f, 52f, false);
+                            false, false, false, 68f, 150f, 48f, 45f, 52f, false);
                 }
             }
         }
@@ -1373,7 +1373,7 @@ public final class Scenes {
 
             String timeStr = formatTime(ctx);
             float clockPx = (isRounded ? sp.clockSizeU * 0.78f : isDuo ? sp.clockSizeU * 0.84f : sp.clockSizeU) * u;
-            float scaleY = isRounded ? 1.24f : isDuo ? 1.24f : 1.0f;
+            float scaleY = isRounded ? 1.24f : isDuo ? 1.24f : 1.18f;
             float letterSp = isDuo ? 0.01f : isRounded ? -0.01f : -0.02f;
 
             clockFillPaint.setTextSize(clockPx);
