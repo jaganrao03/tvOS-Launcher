@@ -217,6 +217,7 @@ public class AmbientDream extends DreamService {
             float pad = dp(48);
             drawWordmark(cv, pad, dp(30));
             drawClockAndTemp(cv, w - pad, dp(24));
+            drawNowPlaying(cv, w - pad, dp(24) + sp(30) * 0.82f + sp(20));
             String capTitle = (art != null && artIndex >= 0 && artIndex < artTitles.size())
                     ? artTitles.get(artIndex) : null;
             drawCaption(cv, pad, h * 0.5f, capTitle, w - pad * 2f);
@@ -286,6 +287,23 @@ public class AmbientDream extends DreamService {
                 p.setTextSize(sp(24));
                 p.setColor(withAlpha(TEXT, 0.90f));
                 cv.drawText(tempPart, right - p.measureText(tempPart), baseline, p);
+            }
+        }
+
+        /** Under the clock: what is playing right now, if anything. */
+        private void drawNowPlaying(Canvas cv, float right, float top) {
+            try {
+                MediaWatchService.Now n = MediaWatchService.nowPlaying();
+                if (n == null || !n.live()) return;
+                String line = n.title + (n.sub == null || n.sub.isEmpty() ? "" : "  \u00B7  " + n.sub);
+                if (line.length() > 64) line = line.substring(0, 63) + "\u2026";
+                p.setTypeface(bold);
+                p.setLetterSpacing(0f);
+                p.setTextSize(sp(11));
+                p.setColor(withAlpha(TEXT, 0.72f));
+                cv.drawText(line, right - p.measureText(line), top, p);
+            } catch (Throwable ignored) {
+                // Screensaver must never crash on a flaky session.
             }
         }
 

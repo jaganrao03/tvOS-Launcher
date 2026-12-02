@@ -2,6 +2,8 @@ package com.techgenius.tvoslauncher;
 
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -531,7 +533,8 @@ final class SceneHome {
         cardAppTiles.clear();
         cardItems.clear();
 
-        cardWatch = buildArtCard(list.isEmpty() ? null : list.get(0), 0);
+        cardWatch = list.isEmpty() ? buildResumeCard() : buildArtCard(list.get(0), 0);
+        if (cardWatch == null) cardWatch = buildArtCard(null, 0);
         cardNow = null;
         if (nowLive) {
             cardMid = buildNowCard(np);
@@ -909,6 +912,10 @@ final class SceneHome {
                     .translationZ(has ? dp(12) : 0)
                     .setDuration(115).setInterpolator(MainActivity.LIFT).start();
         });
+        card.setOnLongClickListener(v -> {
+            showNowMenu(v);
+            return true;
+        });
         card.setOnClickListener(v -> {
             MediaWatchService.transport("toggle");
             host.handler.postDelayed(() -> {
@@ -1108,11 +1115,267 @@ final class SceneHome {
                     .setDuration(110).setInterpolator(MainActivity.LIFT).start();
         });
         tile.setOnClickListener(v -> {
-            if (moreTile) toggleMoreApps();
-            else host.launchAnimated(v, e);
+            if (moreTile) {
+                showCardsDrawer();
+            } else {
+                hideCardsDrawer();
+                host.launchAnimated(v, e);
+            }
         });
+        tile.setOnLongClickListener(v -> {
+            if (moreTile) {
+                showCardsDrawer();
+                return true;
+            }
+            int realIdx = host.apps.indexOf(e);
+            if (realIdx >= 0) {
+                showDockAppMenu(realIdx, e, v);
+                return true;
+            }
+            return false;
+        });
+        if (moreTile) cardAppsTile = tile;
         cardAppTiles.add(tile);
         return tile;
+    }
+
+    // ---------------------------------------------------------------- Cards: resume / drawer / transport
+
+    private View cardsDrawer;
+    private View cardAppsTile;
+
+    /** Card 1 when there is no watch history: the app used last, so the slot is never blank. */
+    private View buildResumeCard() {
+        final MainActivity.AppEntry last = lastUsedApp();
+        if (last == null) return null;
+
+        FrameLayout card = new FrameLayout(host);
+        card.setFocusable(true);
+        card.setClickable(true);
+        card.setElevation(dp(6));
+        float r = dp(18);
+        card.setOutlineProvider(host.roundedOutline(new float[]{r}));
+        card.setClipToOutline(true);
+        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
+                r, 0x7A12141A, host.glassSource, host.screenW, host.screenH, host.unit);
+        glass.lens = dp(6);
+        glass.rimStrength = 0.45f;
+        card.setBackground(glass);
+
+        ImageView icon = new ImageView(host);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap bmp = last.icon != null ? getCircleAppIcon(last) : null;
+        if (bmp != null) icon.setImageBitmap(bmp);
+        else icon.setImageBitmap(Glyphs.get("apps", dp(44), 0xFFF4F4F6));
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(56), dp(56));
+        ilp.gravity = Gravity.TOP | Gravity.START;
+        ilp.leftMargin = dp(15);
+        ilp.topMargin = dp(14);
+        card.addView(icon, ilp);
+
+        LinearLayout body = new LinearLayout(host);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setGravity(Gravity.BOTTOM);
+        body.setPadding(dp(15), dp(13), dp(15), dp(15));
+        card.addView(body, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        TextView kicker = new TextView(host);
+        Ui.textSize(kicker, 8.5f);
+        kicker.setTypeface(Ui.font(host, "semibold"));
+        kicker.setLetterSpacing(0.14f);
+        kicker.setTextColor(0xC7FFFFFF);
+        kicker.setSingleLine(true);
+        kicker.setEllipsize(TextUtils.TruncateAt.END);
+        kicker.setText(I18n.s(host, "PICK UP WHERE YOU LEFT OFF", "KALDIĞIN YERDEN DEVAM ET"));
+        body.addView(kicker);
+
+        TextView title = new TextView(host);
+        Ui.textSize(title, 15.5f);
+        title.setTypeface(Ui.font(host, "semibold"));
+        title.setTextColor(0xFFF7F8FA);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setText(last.label);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(3);
+        body.addView(title, tlp);
+
+        GradientDrawable ring = new GradientDrawable();
+        ring.setCornerRadius(r);
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(dp(2), Color.WHITE);
+        card.setOnFocusChangeListener((v, has) -> {
+            v.setForeground(has ? ring : null);
+            v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
+                    .translationZ(has ? dp(12) : 0)
+                    .setDuration(115).setInterpolator(MainActivity.LIFT).start();
+        });
+        card.setOnClickListener(v -> host.launchAnimated(v, last));
+        card.setOnLongClickListener(v -> {
+            int realIdx = host.apps.indexOf(last);
+            if (realIdx >= 0) {
+                showDockAppMenu(realIdx, last, v);
+                return true;
+            }
+            return false;
+        });
+        return card;
+    }
+
+    /** Most recently used launchable app, this launcher excluded. */
+    private MainActivity.AppEntry lastUsedApp() {
+        // What this launcher launched last is the most reliable signal; getUsageStats is only
+        // a seed for the very first run.
+        String key = host.prefs.getString("cards_last_launch", null);
+        if (key != null) {
+            for (MainActivity.AppEntry e : host.apps) {
+                if (e != null && key.equals(e.key)) return e;
+            }
+        }
+        try {
+            UsageStatsManager usm = (UsageStatsManager) host.getSystemService(Context.USAGE_STATS_SERVICE);
+            if (usm == null) return null;
+            long now = System.currentTimeMillis();
+            List<UsageStats> stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST,
+                    now - 604800000L, now);
+            if (stats == null || stats.isEmpty()) return null;
+            UsageStats best = null;
+            for (UsageStats us : stats) {
+                if (us == null || us.getLastTimeUsed() <= 0) continue;
+                if (host.getPackageName().equals(us.getPackageName())) continue;
+                if (best == null || us.getLastTimeUsed() > best.getLastTimeUsed()) best = us;
+            }
+            if (best == null) return null;
+            String pkg = best.getPackageName();
+            for (MainActivity.AppEntry e : host.apps) {
+                if (e == null || e.pkg == null) continue;
+                if (MORE_KEY.equals(e.key) || GEAR_KEY.equals(e.key)) continue;
+                if (e.pkg.equals(pkg)) return e;
+            }
+        } catch (Throwable ignored) {
+            // Usage-access not granted: the card simply stays on the empty state.
+        }
+        return null;
+    }
+
+    /** Full app drawer for cards mode, six across. */
+    private void showCardsDrawer() {
+        if (cardsDrawer != null) return;
+        FrameLayout layer = new FrameLayout(host);
+        layer.setBackgroundColor(0xF406080E);
+        layer.setClickable(true);
+
+        LinearLayout col = new LinearLayout(host);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(38), dp(30), dp(38), dp(28));
+        layer.addView(col, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        TextView head = new TextView(host);
+        Ui.textSize(head, 14f);
+        head.setTypeface(Ui.font(host, "semibold"));
+        head.setTextColor(0xFFF4F4F6);
+        head.setText(I18n.s(host, "Apps", "Uygulamalar"));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.bottomMargin = dp(10);
+        col.addView(head, hlp);
+
+        List<MainActivity.AppEntry> all = new ArrayList<>();
+        Set<String> seenKeys = new HashSet<>();
+        for (MainActivity.AppEntry e : host.apps) {
+            if (e == null || e.key == null) continue;
+            if (GEAR_KEY.equals(e.key) || MORE_KEY.equals(e.key)) continue;
+            if (!seenKeys.add(e.key)) continue;
+            all.add(e);
+        }
+        for (MainActivity.AppEntry e : host.otherApps) {
+            if (e == null || e.key == null) continue;
+            if (GEAR_KEY.equals(e.key) || MORE_KEY.equals(e.key)) continue;
+            if (!seenKeys.add(e.key)) continue;
+            all.add(e);
+        }
+
+        final int perRow = 6;
+        View first = null;
+        LinearLayout rowView = null;
+        int rows = Math.max(1, (all.size() + perRow - 1) / perRow);
+        for (int i = 0; i < all.size(); i++) {
+            if (i % perRow == 0) {
+                rowView = new LinearLayout(host);
+                rowView.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(128));
+                rlp.bottomMargin = dp(4);
+                col.addView(rowView, rlp);
+            }
+            View tile = buildAppTile(all.get(i));
+            if (first == null) first = tile;
+            rowView.addView(tile, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        }
+        if (rowView != null) {
+            for (int i = all.size() % perRow; i > 0 && i < perRow; i++) {
+                rowView.addView(new View(host), new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            }
+        }
+        if (rows == 0) return;
+
+        overlay.addView(layer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        cardsDrawer = layer;
+        final View target = first != null ? first : cardAppsTile;
+        layer.post(() -> {
+            if (target != null) target.requestFocus();
+        });
+    }
+
+    /** Called when Home resumes so a transient drawer never survives a trip into an app. */
+    void closeTransientUi() {
+        hideCardsDrawer();
+    }
+
+    private void hideCardsDrawer() {
+        if (cardsDrawer == null) return;
+        overlay.removeView(cardsDrawer);
+        cardsDrawer = null;
+        if (cardAppsTile != null) cardAppsTile.requestFocus();
+    }
+
+    /** Long-press on the now-playing card: open the source app, or skip. */
+    private void showNowMenu(View anchor) {
+        MediaWatchService.Now n = MediaWatchService.nowPlaying();
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (n != null && n.pkg != null && !n.pkg.isEmpty()) {
+            final String pkg = n.pkg;
+            labels.add(I18n.s(host, "Open app", "Uygulamayı aç"));
+            actions.add(() -> {
+                Intent i = host.getPackageManager().getLaunchIntentForPackage(pkg);
+                if (i != null) host.startSafe(i);
+            });
+        }
+        labels.add(I18n.s(host, "Next", "Sonraki"));
+        actions.add(() -> MediaWatchService.transport("next"));
+        labels.add(I18n.s(host, "Previous", "Önceki"));
+        actions.add(() -> MediaWatchService.transport("prev"));
+        for (int i = 0; i < actions.size(); i++) {
+            final Runnable inner = actions.get(i);
+            actions.set(i, () -> {
+                inner.run();
+                host.handler.postDelayed(() -> {
+                    lastCardsSig = "";
+                    reloadCards();
+                }, 400);
+            });
+        }
+        host.showMenu(anchor, n != null && n.title != null && !n.title.isEmpty()
+                        ? n.title
+                        : I18n.s(host, "Now playing", "Şimdi çalıyor"),
+                labels, actions, -1);
     }
 
     private List<MainActivity.AppEntry> cardAppEntries() {
@@ -1981,6 +2244,18 @@ final class SceneHome {
         });
 
         int uninstIdx = labels.indexOf(I18n.s(host, "Uninstall", "Kaldır"));
+        for (int i = 0; i < actions.size(); i++) {
+            final Runnable inner = actions.get(i);
+            actions.set(i, () -> {
+                inner.run();
+                if (cards) {
+                    host.handler.postDelayed(() -> {
+                        lastCardsSig = "";
+                        reloadCards();
+                    }, 400);
+                }
+            });
+        }
         host.showMenu(tile, a.label, labels, actions, uninstIdx);
     }
 
@@ -2645,6 +2920,13 @@ final class SceneHome {
         }
 
         if (cards) {
+            if (cardsDrawer != null && cardsDrawer.getParent() != null) {
+                if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE) {
+                    if (!down) hideCardsDrawer();
+                    return true;
+                }
+                return false;
+            }
             if (k == KeyEvent.KEYCODE_BACK) {
                 if (down) {
                     backDownInHome = true;

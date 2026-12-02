@@ -482,6 +482,7 @@ public class MainActivity extends Activity {
         }
         resumed = true;
         activeInstance = this;
+        if (sceneHome != null) sceneHome.closeTransientUi();
         clearLaunchDim();
         boolean wasReturningFromSettings = returningFromSettings;
         if (!Scenes.isScenesLook(this)) {
@@ -2799,6 +2800,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (a == null || a.launch == null) return;
+        if (a.key != null) prefs.edit().putString("cards_last_launch", a.key).apply();
         try {
             prepareForAppLaunch();
             startActivity(a.launch);
