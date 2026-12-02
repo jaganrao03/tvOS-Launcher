@@ -383,30 +383,24 @@ final class SceneHome {
         whoBar.setVisibility(View.VISIBLE);
         String curId = Profiles.current(host).id;
         if (cards) {
-            // tvOS-style avatar circles: coloured disc + initial, active one ringed white.
+            // tvOS-style avatar circles: the profile's own emoji picture, active one ringed white.
             for (Profiles.Profile p : ps) {
                 boolean active = p.id.equals(curId);
-                String name = I18n.profileName(host, p.name);
-                TextView av = new TextView(host);
-                av.setText(initialsOf(name));
-                Ui.textSize(av, 13.5f);
-                av.setTypeface(Ui.font(host, "semibold"));
-                av.setGravity(Gravity.CENTER);
-                av.setTextColor(0xFF14161C);
-                GradientDrawable disc = new GradientDrawable();
-                disc.setShape(GradientDrawable.OVAL);
-                disc.setColor(avatarColor(name));
-                av.setBackground(disc);
-                if (active) {
-                    GradientDrawable ring = new GradientDrawable();
-                    ring.setShape(GradientDrawable.OVAL);
-                    ring.setColor(Color.TRANSPARENT);
-                    ring.setStroke(dp(2), Color.WHITE);
-                    av.setForeground(ring);
-                }
-                int d = dp(30);
+                int d = dp(42);
+                int disc = dp(36);
+                ImageView av = new ImageView(host);
+                av.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                av.setImageBitmap(Profiles.avatar(host, p, disc));
+                av.setPadding((d - disc) / 2, (d - disc) / 2, (d - disc) / 2, (d - disc) / 2);
+                av.setContentDescription(I18n.profileName(host, p.name));
+                // The ring is the view background: the padding keeps it visible around the disc.
+                GradientDrawable ring = new GradientDrawable();
+                ring.setShape(GradientDrawable.OVAL);
+                ring.setColor(Color.TRANSPARENT);
+                ring.setStroke(dp(active ? 2 : 1), active ? Color.WHITE : 0x40FFFFFF);
+                av.setBackground(ring);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(d, d);
-                if (whoBar.getChildCount() > 0) lp.leftMargin = dp(8);
+                if (whoBar.getChildCount() > 0) lp.leftMargin = dp(10);
                 whoBar.addView(av, lp);
             }
             return;
