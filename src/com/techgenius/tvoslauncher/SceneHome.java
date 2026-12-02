@@ -497,6 +497,16 @@ final class SceneHome {
         lp.rightMargin = dp(24);
         lp.bottomMargin = dp(26);
         cardsLp = lp;
+        // tvOS 26 keeps artwork on the wallpaper; a single bottom gradient (not a box per
+        // card) carries the text contrast.
+        View shelfScrim = new View(host);
+        android.graphics.drawable.GradientDrawable sg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[]{0xD905070C, 0x8C05070C, 0x0005070C});
+        shelfScrim.setBackground(sg);
+        FrameLayout.LayoutParams slp3 = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(360), Gravity.BOTTOM);
+        overlay.addView(shelfScrim, slp3);
         overlay.addView(cardsRow, lp);
         reloadCards();
         host.handler.removeCallbacks(cardsPoll);
@@ -698,7 +708,7 @@ final class SceneHome {
         GradientDrawable ring = new GradientDrawable();
         ring.setCornerRadius(r);
         ring.setColor(Color.TRANSPARENT);
-        ring.setStroke(dp(2), Color.WHITE);
+        ring.setStroke(dp(1.5f), 0xD9FFFFFF);
         card.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? ring : null);
             v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
@@ -814,7 +824,7 @@ final class SceneHome {
         // State chip, top-right: pause bars while playing, a play triangle while paused.
         FrameLayout chip = new FrameLayout(host);
         MainActivity.LiquidGlass cg = new MainActivity.LiquidGlass(
-                dp(13), 0x5A101318, host.glassSource, host.screenW, host.screenH, host.unit);
+                dp(13), 0x00000000, host.glassSource, host.screenW, host.screenH, host.unit);
         cg.lens = dp(3);
         cg.rimStrength = 0.35f;
         chip.setBackground(cg);
@@ -900,7 +910,7 @@ final class SceneHome {
         GradientDrawable ring = new GradientDrawable();
         ring.setCornerRadius(r);
         ring.setColor(Color.TRANSPARENT);
-        ring.setStroke(dp(2), Color.WHITE);
+        ring.setStroke(dp(1.5f), 0xD9FFFFFF);
         card.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? ring : null);
             v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
@@ -964,16 +974,18 @@ final class SceneHome {
         card.setClickable(true);
         card.setElevation(dp(6));
         float r = dp(18);
-        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
-                r, 0x7A12141A, host.glassSource, host.screenW, host.screenH, host.unit);
-        glass.lens = dp(6);
-        glass.rimStrength = 0.45f;
-        card.setBackground(glass);
+        card.setBackground(null);
 
         LinearLayout body = new LinearLayout(host);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setGravity(Gravity.BOTTOM);
         body.setPadding(dp(15), dp(13), dp(15), dp(15));
+
+        ImageView bigGlyph = new ImageView(host);
+        bigGlyph.setImageBitmap(Glyphs.get("input", dp(46), 0x59FFFFFF));
+        LinearLayout.LayoutParams bgLp = new LinearLayout.LayoutParams(dp(46), dp(46));
+        bgLp.bottomMargin = dp(10);
+        body.addView(bigGlyph, bgLp);
         card.addView(body, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -990,6 +1002,7 @@ final class SceneHome {
         kt.setTypeface(Ui.font(host, "semibold"));
         kt.setLetterSpacing(0.14f);
         kt.setTextColor(0xC7FFFFFF);
+        kt.setShadowLayer(dp(4), 0f, dp(1), 0xB3000000);
         kt.setText(I18n.s(host, "INPUTS", "GİRİŞLER"));
         kicker.addView(kt);
         body.addView(kicker);
@@ -998,6 +1011,7 @@ final class SceneHome {
         Ui.textSize(titleTxt, 15.5f);
         titleTxt.setTypeface(Ui.font(host, "semibold"));
         titleTxt.setTextColor(0xFFF7F8FA);
+        titleTxt.setShadowLayer(dp(5), 0f, dp(1), 0xCC000000);
         titleTxt.setText(I18n.s(host, "Switch source", "Kaynak değiştir"));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1007,7 +1021,8 @@ final class SceneHome {
         TextView sub = new TextView(host);
         Ui.textSize(sub, 10.2f);
         sub.setTypeface(Ui.font(host, "regular"));
-        sub.setTextColor(0xB8F4F4F6);
+        sub.setTextColor(0xC4F4F4F6);
+        sub.setShadowLayer(dp(4), 0f, dp(1), 0xB3000000);
         sub.setText(I18n.s(host, "HDMI 1  ·  HDMI 2  ·  TV", "HDMI 1  ·  HDMI 2  ·  TV"));
         LinearLayout.LayoutParams slp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1017,7 +1032,7 @@ final class SceneHome {
         GradientDrawable ring = new GradientDrawable();
         ring.setCornerRadius(r);
         ring.setColor(Color.TRANSPARENT);
-        ring.setStroke(dp(2), Color.WHITE);
+        ring.setStroke(dp(1.5f), 0xD9FFFFFF);
         card.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? ring : null);
             v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
@@ -1034,11 +1049,7 @@ final class SceneHome {
         FrameLayout card = new FrameLayout(host);
         card.setFocusable(false);
         card.setClipChildren(false);
-        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
-                dp(18), 0x7A12141A, host.glassSource, host.screenW, host.screenH, host.unit);
-        glass.lens = dp(6);
-        glass.rimStrength = 0.45f;
-        card.setBackground(glass);
+        card.setBackground(null);
 
         LinearLayout col = new LinearLayout(host);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -1094,7 +1105,8 @@ final class SceneHome {
         TextView label = new TextView(host);
         Ui.textSize(label, labelSp);
         label.setTypeface(Ui.font(host, "regular"));
-        label.setTextColor(0xD9F4F4F6);
+        label.setTextColor(0xE6F4F4F6);
+        label.setShadowLayer(dp(4), 0f, dp(1), 0xB3000000);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setGravity(Gravity.CENTER);
@@ -1107,7 +1119,7 @@ final class SceneHome {
         GradientDrawable ring = new GradientDrawable();
         ring.setCornerRadius(dp(12));
         ring.setColor(Color.TRANSPARENT);
-        ring.setStroke(dp(2), Color.WHITE);
+        ring.setStroke(dp(1.5f), 0xD9FFFFFF);
         tile.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? ring : null);
             v.animate().withLayer().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
@@ -1204,7 +1216,7 @@ final class SceneHome {
         GradientDrawable ring = new GradientDrawable();
         ring.setCornerRadius(r);
         ring.setColor(Color.TRANSPARENT);
-        ring.setStroke(dp(2), Color.WHITE);
+        ring.setStroke(dp(1.5f), 0xD9FFFFFF);
         card.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? ring : null);
             v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
@@ -1318,10 +1330,6 @@ final class SceneHome {
             }
             View tile = buildAppTile(all.get(i), 78, 12.6f);
             if (first == null) first = tile;
-            GradientDrawable cell = new GradientDrawable();
-            cell.setCornerRadius(dp(20));
-            cell.setColor(0x1CFFFFFF);
-            tile.setBackground(cell);
             tile.setPadding(dp(10), dp(14), dp(10), dp(12));
             LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.MATCH_PARENT, 1f);
