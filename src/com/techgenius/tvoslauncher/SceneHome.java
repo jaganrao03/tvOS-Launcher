@@ -1135,13 +1135,21 @@ final class SceneHome {
         llp.topMargin = dp(4);
         tile.addView(label, llp);
 
-        GradientDrawable ring = new GradientDrawable();
-        ring.setCornerRadius(dp(12));
-        ring.setColor(Color.TRANSPARENT);
-        ring.setStroke(dp(1.5f), 0xD9FFFFFF);
+        // No focus rectangle over app icons: the focused icon lifts, brightens and sits in a
+        // soft radial halo, so the selection reads as light rather than a drawn box.
+        final GradientDrawable halo = new GradientDrawable(GradientDrawable.Orientation.BL_TR,
+                new int[]{0x4DFFFFFF, 0x1CFFFFFF, 0x00FFFFFF});
+        halo.setShape(GradientDrawable.OVAL);
+        halo.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        halo.setGradientRadius(dp(iconDp) * 0.92f);
+        halo.setAlpha(0);
+        tile.setBackground(halo);
         tile.setOnFocusChangeListener((v, has) -> {
-            v.setForeground(has ? ring : null);
-            v.animate().withLayer().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+            if (v.getBackground() != null) v.getBackground().setAlpha(has ? 255 : 0);
+            label.setTextColor(has ? 0xFFFFFFFF : 0xE6F4F4F6);
+            icon.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f)
+                    .setDuration(110).setInterpolator(MainActivity.LIFT).start();
+            v.animate().withLayer().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f)
                     .setDuration(110).setInterpolator(MainActivity.LIFT).start();
         });
         tile.setOnClickListener(v -> {
