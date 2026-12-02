@@ -48,7 +48,7 @@ public final class Ui {
         android.graphics.Typeface t = FONTS.get(weight);
         if (t == null) {
             String file = weight.equals("clock") ? "Antonio-Light"
-                    : weight.equals("clock_duo") ? "Bahnschrift"
+                    : weight.equals("clock_duo") ? "Outfit-Regular"
                     : weight.equals("clock_rounded") ? "VarelaRound-Regular"
                     : weight.equals("display") ? "InterDisplay-Bold" : weight.equals("medium") ? "Inter-Medium"
                     : weight.equals("semibold") ? "Inter-SemiBold" : "Inter-Regular";

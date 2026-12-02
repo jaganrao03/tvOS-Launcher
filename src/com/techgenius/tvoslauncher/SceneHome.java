@@ -30,6 +30,7 @@ import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -497,7 +498,7 @@ final class SceneHome {
         cardsRow.setClipChildren(false);
         cardsRow.setClipToPadding(false);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(150), Gravity.BOTTOM);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(192), Gravity.BOTTOM);
         lp.leftMargin = dp(24);
         lp.rightMargin = dp(24);
         lp.bottomMargin = dp(26);
@@ -1073,6 +1074,10 @@ final class SceneHome {
     }
 
     private View buildAppTile(MainActivity.AppEntry e) {
+        return buildAppTile(e, 62, 11.0f);
+    }
+
+    private View buildAppTile(MainActivity.AppEntry e, int iconDp, float labelSp) {
         LinearLayout tile = new LinearLayout(host);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
@@ -1087,13 +1092,13 @@ final class SceneHome {
         if (bmp != null) {
             icon.setImageBitmap(bmp);
         } else {
-            icon.setImageBitmap(Glyphs.get(moreTile ? "more" : "apps", dp(34), 0xFFF4F4F6));
+            icon.setImageBitmap(Glyphs.get(moreTile ? "more" : "apps", dp(iconDp - 4), 0xFFF4F4F6));
         }
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(iconDp), dp(iconDp));
         tile.addView(icon, ilp);
 
         TextView label = new TextView(host);
-        Ui.textSize(label, 8.6f);
+        Ui.textSize(label, labelSp);
         label.setTypeface(Ui.font(host, "regular"));
         label.setTextColor(0xD9F4F4F6);
         label.setSingleLine(true);
@@ -1102,7 +1107,7 @@ final class SceneHome {
         label.setText(e.label);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        llp.topMargin = dp(3);
+        llp.topMargin = dp(7);
         tile.addView(label, llp);
 
         GradientDrawable ring = new GradientDrawable();
@@ -1264,17 +1269,23 @@ final class SceneHome {
     private void showCardsDrawer() {
         if (cardsDrawer != null) return;
         FrameLayout layer = new FrameLayout(host);
-        layer.setBackgroundColor(0xF406080E);
+        layer.setBackgroundColor(0xF2070910);
         layer.setClickable(true);
+
+        ScrollView scroller = new ScrollView(host);
+        scroller.setVerticalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        layer.addView(scroller, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout col = new LinearLayout(host);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(38), dp(30), dp(38), dp(28));
-        layer.addView(col, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        scroller.addView(col, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView head = new TextView(host);
-        Ui.textSize(head, 14f);
+        Ui.textSize(head, 16f);
         head.setTypeface(Ui.font(host, "semibold"));
         head.setTextColor(0xFFF4F4F6);
         head.setText(I18n.s(host, "Apps", "Uygulamalar"));
@@ -1307,14 +1318,22 @@ final class SceneHome {
                 rowView = new LinearLayout(host);
                 rowView.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(128));
-                rlp.bottomMargin = dp(4);
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(132));
+                rlp.bottomMargin = dp(8);
                 col.addView(rowView, rlp);
             }
-            View tile = buildAppTile(all.get(i));
+            View tile = buildAppTile(all.get(i), 64, 11.4f);
             if (first == null) first = tile;
-            rowView.addView(tile, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            GradientDrawable cell = new GradientDrawable();
+            cell.setCornerRadius(dp(20));
+            cell.setColor(0x1CFFFFFF);
+            tile.setBackground(cell);
+            tile.setPadding(dp(10), dp(14), dp(10), dp(12));
+            LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            cellLp.leftMargin = dp(5);
+            cellLp.rightMargin = dp(5);
+            rowView.addView(tile, cellLp);
         }
         if (rowView != null) {
             for (int i = all.size() % perRow; i > 0 && i < perRow; i++) {
