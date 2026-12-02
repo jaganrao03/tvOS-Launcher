@@ -39,6 +39,97 @@ public class MediaWatchService extends NotificationListenerService {
     /** Live instance while the listener is connected (Control Center uses it for Do Not Disturb). */
     static MediaWatchService instance;
 
+    /** Snapshot of whichever session is playing right now; read by the home "Now playing" card. */
+    static final class Now {
+        String pkg = "", appLabel = "", title = "", sub = "", artPath = "";
+        boolean playing;
+        long pos, dur, updated;
+        MediaController ctl;
+
+        boolean live() {
+            return ctl != null && !title.isEmpty();
+        }
+    }
+
+    static volatile Now now = new Now();
+
+    static Now nowPlaying() {
+        return now;
+    }
+
+    /** Transport from the home card: "toggle", "next" or "prev". */
+    static void transport(String what) {
+        MediaController ctl = now.ctl;
+        if (ctl == null) return;
+        try {
+            MediaController.TransportControls t = ctl.getTransportControls();
+            if ("next".equals(what)) t.skipToNext();
+            else if ("prev".equals(what)) t.skipToPrevious();
+            else if (now.playing) t.pause();
+            else t.play();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Recomputes the snapshot from the live session list. Called on every session change. */
+    static void updateNow(Context c, List<MediaController> list) {
+        MediaController pick = null;
+        PlaybackState pickState = null;
+        if (list != null) {
+            for (MediaController mc : list) {
+                PlaybackState s = mc.getPlaybackState();
+                MediaMetadata m = mc.getMetadata();
+                if (s == null || m == null) continue;
+                int st = s.getState();
+                if (st != PlaybackState.STATE_PLAYING && st != PlaybackState.STATE_PAUSED
+                        && st != PlaybackState.STATE_BUFFERING) continue;
+                String t = Store.text(m, MediaMetadata.METADATA_KEY_DISPLAY_TITLE, MediaMetadata.METADATA_KEY_TITLE);
+                if (t.isEmpty()) continue;
+                if (st == PlaybackState.STATE_PLAYING) { pick = mc; pickState = s; break; }
+                if (pick == null) { pick = mc; pickState = s; }
+            }
+        }
+        if (pick == null) {
+            now = new Now();
+            return;
+        }
+        Now n = new Now();
+        n.ctl = pick;
+        n.pkg = pick.getPackageName();
+        MediaMetadata m = pick.getMetadata();
+        n.title = Store.text(m, MediaMetadata.METADATA_KEY_DISPLAY_TITLE, MediaMetadata.METADATA_KEY_TITLE);
+        n.sub = Store.text(m, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, MediaMetadata.METADATA_KEY_ARTIST,
+                MediaMetadata.METADATA_KEY_ALBUM);
+        n.dur = m.getLong(MediaMetadata.METADATA_KEY_DURATION);
+        n.playing = pickState.getState() == PlaybackState.STATE_PLAYING;
+        long pos = pickState.getPosition();
+        if (n.playing && pickState.getLastPositionUpdateTime() > 0) {
+            pos += (long) ((SystemClock.elapsedRealtime() - pickState.getLastPositionUpdateTime())
+                    * pickState.getPlaybackSpeed());
+        }
+        n.pos = Math.max(0, pos);
+        n.updated = System.currentTimeMillis();
+        try {
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            n.appLabel = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(n.pkg, 0)));
+        } catch (Throwable ignored) {
+            n.appLabel = n.pkg;
+        }
+        Now prev = now;
+        if (prev.artPath != null && !prev.artPath.isEmpty() && prev.title.equals(n.title)) {
+            n.artPath = prev.artPath;
+        } else {
+            try {
+                Bitmap bmp = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                if (bmp == null) bmp = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                if (bmp == null) bmp = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                if (bmp != null) n.artPath = ArtworkStore.save(new File(c.getFilesDir(), "cw"), bmp);
+            } catch (Throwable ignored) {
+            }
+        }
+        now = n;
+    }
+
     @Override
     public void onListenerConnected() {
         instance = this;
@@ -48,6 +139,8 @@ public class MediaWatchService extends NotificationListenerService {
                 ComponentName me = new ComponentName(this, MediaWatchService.class);
                 msm.addOnActiveSessionsChangedListener(sessions, me);
                 onSessions(msm.getActiveSessions(me));
+                lastList = msm.getActiveSessions(me);
+                updateNow(this, lastList);
             }
         } catch (Throwable e) {
             android.util.Log.w("tvOSLauncher", "media sessions: " + e);
@@ -64,17 +157,23 @@ public class MediaWatchService extends NotificationListenerService {
         tracked.clear();
     }
 
+    volatile List<MediaController> lastList;
+
     void onSessions(List<MediaController> list) {
         if (list == null) return;
+        lastList = list;
+        updateNow(MediaWatchService.this, list);
         for (MediaController mc : list) {
             if (tracked.containsKey(mc.getSessionToken())) continue;
             MediaController.Callback cb = new MediaController.Callback() {
                 @Override public void onMetadataChanged(MediaMetadata m) {
                     Store.record(MediaWatchService.this, mc.getPackageName(), m, mc.getPlaybackState());
+                    updateNow(MediaWatchService.this, lastList);
                 }
 
                 @Override public void onPlaybackStateChanged(PlaybackState s) {
                     Store.record(MediaWatchService.this, mc.getPackageName(), mc.getMetadata(), s);
+                    updateNow(MediaWatchService.this, lastList);
                 }
 
                 @Override public void onSessionDestroyed() {

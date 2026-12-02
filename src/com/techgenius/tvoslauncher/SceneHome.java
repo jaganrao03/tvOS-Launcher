@@ -475,6 +475,20 @@ final class SceneHome {
 
     private String lastCardsSig = "";
 
+    /** Notices a session starting or stopping while home is already on screen. */
+    private final Runnable cardsPoll = new Runnable() {
+        @Override public void run() {
+            if (!cards || cardsRow == null || !cardsRow.isAttachedToWindow()) return;
+            MediaWatchService.Now n = MediaWatchService.nowPlaying();
+            boolean live = n != null && n.live();
+            if (live != (cardNow != null)) {
+                lastCardsSig = "";
+                reloadCards();
+            }
+            host.handler.postDelayed(this, 4000);
+        }
+    };
+
     private void buildCardsRow() {
         cardsRow = new LinearLayout(host);
         cardsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -488,6 +502,8 @@ final class SceneHome {
         cardsLp = lp;
         overlay.addView(cardsRow, lp);
         reloadCards();
+        host.handler.removeCallbacks(cardsPoll);
+        host.handler.postDelayed(cardsPoll, 4000);
     }
 
     private void reloadCards() {
@@ -504,6 +520,9 @@ final class SceneHome {
             sb.append(c.key).append('|').append(c.title).append('|').append(c.progress).append(';');
         }
         sb.append("apps=").append(cardAppEntries().size());
+        MediaWatchService.Now np = MediaWatchService.nowPlaying();
+        boolean nowLive = np != null && np.live();
+        if (nowLive) sb.append("|now=").append(np.title).append('#').append(np.playing);
         String sig = sb.toString();
         if (sig.equals(lastCardsSig) && cardWatch != null) return;
         lastCardsSig = sig;
@@ -513,7 +532,15 @@ final class SceneHome {
         cardItems.clear();
 
         cardWatch = buildArtCard(list.isEmpty() ? null : list.get(0), 0);
-        cardMid = list.size() > 1 ? buildArtCard(list.get(1), 1) : buildInputsCard();
+        cardNow = null;
+        if (nowLive) {
+            cardMid = buildNowCard(np);
+            cardNow = cardMid;
+        } else if (list.size() > 1) {
+            cardMid = buildArtCard(list.get(1), 1);
+        } else {
+            cardMid = buildInputsCard();
+        }
         View appsCard = buildAppsCard();
 
         int gap = dp(10);
@@ -695,6 +722,239 @@ final class SceneHome {
         return card;
     }
 
+    // ---- Now playing card (live media session) ---------------------------------------------
+
+    private View cardNow;
+    private TextView nowSubTxt;
+    private View nowFill;
+    private FrameLayout nowTrack;
+
+    private final Runnable nowTick = new Runnable() {
+        @Override public void run() {
+            if (!cards || cardNow == null) return;
+            paintNow(MediaWatchService.nowPlaying());
+            host.handler.postDelayed(this, 1000);
+        }
+    };
+
+    private void startNowTick() {
+        host.handler.removeCallbacks(nowTick);
+        host.handler.postDelayed(nowTick, 1000);
+    }
+
+    private void paintNow(MediaWatchService.Now n) {
+        if (n == null || nowSubTxt == null) return;
+        StringBuilder sb = new StringBuilder();
+        if (n.sub != null && !n.sub.isEmpty()) sb.append(n.sub).append("  ");
+        sb.append(clock(n.pos));
+        if (n.dur > 0) sb.append(" / ").append(clock(n.dur));
+        nowSubTxt.setText(sb.toString());
+        if (nowFill != null && nowTrack != null) {
+            int w = nowTrack.getWidth();
+            float f = n.dur > 0 ? Math.min(1f, n.pos / (float) n.dur) : 0f;
+            if (w > 0) {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        Math.max(0, Math.min(w, (int) (w * f))), ViewGroup.LayoutParams.MATCH_PARENT);
+                nowFill.setLayoutParams(lp);
+            }
+        }
+    }
+
+    private static String clock(long ms) {
+        long s = Math.max(0, ms / 1000);
+        return String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    private Bitmap decodeArt(String path) {
+        if (path == null || path.isEmpty()) return null;
+        try {
+            android.graphics.BitmapFactory.Options probe = new android.graphics.BitmapFactory.Options();
+            probe.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(path, probe);
+            int sample = 1;
+            while (probe.outWidth / (sample * 2) >= dp(320)) sample *= 2;
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inSampleSize = sample;
+            return android.graphics.BitmapFactory.decodeFile(path, o);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /** Artwork card for the session that is playing right now; OK toggles play/pause. */
+    private View buildNowCard(MediaWatchService.Now n) {
+        FrameLayout card = new FrameLayout(host);
+        card.setFocusable(true);
+        card.setClickable(true);
+        card.setElevation(dp(6));
+        float r = dp(18);
+        card.setOutlineProvider(host.roundedOutline(new float[]{r}));
+        card.setClipToOutline(true);
+
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF232833, 0xFF101318});
+        bg.setCornerRadius(r);
+        card.setBackground(bg);
+
+        Bitmap art = decodeArt(n.artPath);
+        if (art != null) {
+            ImageView iv = new ImageView(host);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setImageBitmap(art);
+            card.addView(iv, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        View vig = new View(host);
+        GradientDrawable vg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x3306080E, 0x1A06080E, 0xC806080E, 0xF006080E});
+        vg.setCornerRadius(r);
+        vig.setBackground(vg);
+        card.addView(vig, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // State chip, top-right: pause bars while playing, a play triangle while paused.
+        FrameLayout chip = new FrameLayout(host);
+        MainActivity.LiquidGlass cg = new MainActivity.LiquidGlass(
+                dp(13), 0x5A101318, host.glassSource, host.screenW, host.screenH, host.unit);
+        cg.lens = dp(3);
+        cg.rimStrength = 0.35f;
+        chip.setBackground(cg);
+        final boolean playing = n.playing;
+        chip.addView(new NowIcon(playing), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams chlp = new FrameLayout.LayoutParams(dp(26), dp(26));
+        chlp.gravity = Gravity.TOP | Gravity.RIGHT;
+        chlp.topMargin = dp(12);
+        chlp.rightMargin = dp(12);
+        card.addView(chip, chlp);
+
+        LinearLayout body = new LinearLayout(host);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setGravity(Gravity.BOTTOM);
+        body.setPadding(dp(15), dp(13), dp(15), dp(20));
+        card.addView(body, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout kicker = new LinearLayout(host);
+        kicker.setOrientation(LinearLayout.HORIZONTAL);
+        kicker.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(host);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setCornerRadius(dp(1f));
+        dotBg.setColor(0xFFF04E6B);
+        dot.setBackground(dotBg);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(3.5f), dp(3.5f));
+        dotLp.rightMargin = dp(5);
+        kicker.addView(dot, dotLp);
+        TextView kt = new TextView(host);
+        Ui.textSize(kt, 8.5f);
+        kt.setTypeface(Ui.font(host, "semibold"));
+        kt.setLetterSpacing(0.14f);
+        kt.setTextColor(0xC7FFFFFF);
+        kt.setSingleLine(true);
+        kt.setText(I18n.s(host, "NOW PLAYING", "ŞİMDİ ÇALIYOR")
+                + (n.appLabel != null && !n.appLabel.isEmpty() ? " · " + n.appLabel.toUpperCase(I18n.locale(host)) : ""));
+        kicker.addView(kt);
+        body.addView(kicker);
+
+        TextView title = new TextView(host);
+        Ui.textSize(title, 15.5f);
+        title.setTypeface(Ui.font(host, "semibold"));
+        title.setTextColor(0xFFF7F8FA);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setText(n.title);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(4);
+        body.addView(title, tlp);
+
+        nowSubTxt = new TextView(host);
+        Ui.textSize(nowSubTxt, 10.2f);
+        nowSubTxt.setTypeface(Ui.font(host, "regular"));
+        nowSubTxt.setTextColor(0xB8F4F4F6);
+        nowSubTxt.setSingleLine(true);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(1);
+        body.addView(nowSubTxt, slp);
+
+        nowTrack = new FrameLayout(host);
+        GradientDrawable tb = new GradientDrawable();
+        tb.setCornerRadius(dp(1.5f));
+        tb.setColor(0x3DFFFFFF);
+        nowTrack.setBackground(tb);
+        nowFill = new View(host);
+        GradientDrawable fb = new GradientDrawable();
+        fb.setCornerRadius(dp(1.5f));
+        fb.setColor(0xEBFFFFFF);
+        nowFill.setBackground(fb);
+        nowTrack.addView(nowFill, new FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams trLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(3f));
+        trLp.gravity = Gravity.BOTTOM;
+        trLp.leftMargin = dp(15);
+        trLp.rightMargin = dp(15);
+        trLp.bottomMargin = dp(13);
+        card.addView(nowTrack, trLp);
+
+        GradientDrawable ring = new GradientDrawable();
+        ring.setCornerRadius(r);
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(dp(2), Color.WHITE);
+        card.setOnFocusChangeListener((v, has) -> {
+            v.setForeground(has ? ring : null);
+            v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
+                    .translationZ(has ? dp(12) : 0)
+                    .setDuration(115).setInterpolator(MainActivity.LIFT).start();
+        });
+        card.setOnClickListener(v -> {
+            MediaWatchService.transport("toggle");
+            host.handler.postDelayed(() -> {
+                lastCardsSig = "";
+                reloadCards();
+            }, 420);
+        });
+
+        paintNow(n);
+        startNowTick();
+        return card;
+    }
+
+    /** Two pause bars or a play triangle, drawn rather than glyphed (no font dependency). */
+    private final class NowIcon extends View {
+        private final boolean playing;
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path tri = new android.graphics.Path();
+
+        NowIcon(boolean playing) {
+            super(host);
+            this.playing = playing;
+            p.setColor(0xFFF4F4F6);
+            p.setStyle(android.graphics.Paint.Style.FILL);
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float cx = w / 2f, cy = h / 2f;
+            if (playing) {
+                float bh = h * 0.34f, bw = w * 0.09f, gap = w * 0.10f;
+                c.drawRoundRect(cx - bw - gap / 2, cy - bh / 2, cx - gap / 2, cy + bh / 2, bw, bw, p);
+                c.drawRoundRect(cx + gap / 2, cy - bh / 2, cx + bw + gap / 2, cy + bh / 2, bw, bw, p);
+            } else {
+                float bh = h * 0.36f, bw = w * 0.30f;
+                tri.reset();
+                tri.moveTo(cx - bw * 0.45f, cy - bh / 2);
+                tri.lineTo(cx + bw * 0.55f, cy);
+                tri.lineTo(cx - bw * 0.45f, cy + bh / 2);
+                tri.close();
+                c.drawPath(tri, p);
+            }
+        }
+    }
+
     /** Inputs switcher, used for card 2 when there is no second in-progress title. */
     private View buildInputsCard() {
         FrameLayout card = new FrameLayout(host);
@@ -813,13 +1073,14 @@ final class SceneHome {
         tile.setClickable(true);
         tile.setPadding(dp(2), dp(3), dp(2), dp(3));
 
+        final boolean moreTile = MORE_KEY.equals(e.key);
         ImageView icon = new ImageView(host);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        Bitmap bmp = e.icon != null ? getCircleAppIcon(e) : null;
+        Bitmap bmp = !moreTile && e.icon != null ? getCircleAppIcon(e) : null;
         if (bmp != null) {
             icon.setImageBitmap(bmp);
         } else {
-            icon.setImageBitmap(Glyphs.get("apps", dp(34), 0xFFF4F4F6));
+            icon.setImageBitmap(Glyphs.get(moreTile ? "more" : "apps", dp(34), 0xFFF4F4F6));
         }
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(38), dp(38));
         tile.addView(icon, ilp);
@@ -846,21 +1107,30 @@ final class SceneHome {
             v.animate().withLayer().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
                     .setDuration(110).setInterpolator(MainActivity.LIFT).start();
         });
-        tile.setOnClickListener(v -> host.launchAnimated(v, e));
+        tile.setOnClickListener(v -> {
+            if (moreTile) toggleMoreApps();
+            else host.launchAnimated(v, e);
+        });
         cardAppTiles.add(tile);
         return tile;
     }
 
     private List<MainActivity.AppEntry> cardAppEntries() {
+        // Five pinned apps, then the app-drawer tile: everything else stays one press away
+        // instead of being clipped to six favourites forever.
         List<MainActivity.AppEntry> out = new ArrayList<>();
+        MainActivity.AppEntry more = null;
         for (MainActivity.AppEntry e : host.apps) {
-            if (e.key == null || GEAR_KEY.equals(e.key) || MORE_KEY.equals(e.key)
-                    || MainActivity.INPUTS_KEY.equals(e.key)) {
-                continue;
-            }
-            out.add(e);
-            if (out.size() >= 6) break;
+            if (e.key == null || GEAR_KEY.equals(e.key) || MainActivity.INPUTS_KEY.equals(e.key)) continue;
+            if (MORE_KEY.equals(e.key)) { more = e; continue; }
+            if (out.size() < 5) out.add(e);
         }
+        if (more == null) {
+            more = new MainActivity.AppEntry();
+            more.key = MORE_KEY;
+            more.label = I18n.s(host, "Apps", "Uygulamalar");
+        }
+        if (out.size() < 6) out.add(more);
         return out;
     }
 
