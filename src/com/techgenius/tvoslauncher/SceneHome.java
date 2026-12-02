@@ -74,6 +74,15 @@ final class SceneHome {
 
     /** Editorial Home layout (pref home_editorial, default on). Re-read in applyEditorialLayout(). */
     boolean editorial;
+    /** Cards Home: centred glass clock + three glass cards (pref home_cards). */
+    boolean cards;
+    LinearLayout cardsRow;
+    View cardWatch, cardMid;
+    LinearLayout inputsBtn;
+    FrameLayout.LayoutParams cardsLp;
+    final List<View> cardAppTiles = new ArrayList<>();
+    final List<WatchCardData> cardItems = new ArrayList<>();
+    View cardsLastFocus;
     private FrameLayout.LayoutParams shelfLp;
     private FrameLayout.LayoutParams dockLp;
 
@@ -119,6 +128,7 @@ final class SceneHome {
     SceneHome(MainActivity host) {
         this.host = host;
         this.editorial = Scenes.isHomeEditorial(host);
+        this.cards = Scenes.isHomeCards(host) && this.editorial;
         this.focusedDockIdx = host.prefs.getInt("last_dock_idx", 0);
         this.sceneView = new Scenes.SceneView(host);
         this.sceneView.setOnSceneChangedListener(bg -> {
@@ -141,8 +151,12 @@ final class SceneHome {
         this.overlay.setClipToPadding(false);
 
         buildTopBar();
-        buildKeepWatchingShelf();
-        buildBottomDock();
+        if (cards) {
+            buildCardsRow();
+        } else {
+            buildKeepWatchingShelf();
+            buildBottomDock();
+        }
     }
 
     void invalidateSceneGlass() {
@@ -150,6 +164,7 @@ final class SceneHome {
         if (weatherBtn != null) weatherBtn.invalidate();
         if (moonBtn != null) moonBtn.invalidate();
         if (dockBox != null) dockBox.invalidate();
+        if (cardsRow != null) cardsRow.invalidate();
         for (View c : shelfCards) c.invalidate();
     }
 
@@ -175,10 +190,10 @@ final class SceneHome {
         int pad = dp(3);
         whoBar.setPadding(pad, pad, pad, pad);
         MainActivity.LiquidGlass whoGlass = new MainActivity.LiquidGlass(
-                dp(22), editorial ? 0x7A12141A : 0x6614161C, host.glassSource, host.screenW, host.screenH, host.unit);
-        whoGlass.lens = dp(5);
-        whoGlass.rimStrength = 0.45f;
-        whoBar.setBackground(whoGlass);
+                dp(22), cards ? 0x00000000 : (editorial ? 0x7A12141A : 0x6614161C), host.glassSource, host.screenW, host.screenH, host.unit);
+        whoGlass.lens = cards ? 0 : dp(5);
+        whoGlass.rimStrength = cards ? 0f : 0.45f;
+        whoBar.setBackground(cards ? null : whoGlass);
         whoBar.setFocusable(true);
         whoBar.setClickable(true);
         whoBar.setLongClickable(true);
@@ -215,7 +230,17 @@ final class SceneHome {
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         wlp.rightMargin = dp(10);
-        topRightRow.addView(whoBar, wlp);
+        if (cards) {
+            // Cards home: the profile switcher becomes a row of avatar circles, top-left.
+            FrameLayout.LayoutParams wlpCards = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START);
+            wlpCards.leftMargin = dp(24);
+            wlpCards.topMargin = dp(24);
+            overlay.addView(whoBar, wlpCards);
+        } else {
+            topRightRow.addView(whoBar, wlp);
+        }
         refreshWhoBar();
 
         // Top-right Weather Shortcut Button (icon only; opens 5-day forecast UI like Classic Home)
@@ -256,6 +281,37 @@ final class SceneHome {
         wxlp.rightMargin = dp(10);
         topRightRow.addView(weatherBtn, wxlp);
         refreshWeatherBtn();
+
+        if (cards) {
+            // Inputs shortcut (tvOS puts Inputs next to the status cluster).
+            inputsBtn = new LinearLayout(host);
+            inputsBtn.setOrientation(LinearLayout.HORIZONTAL);
+            inputsBtn.setGravity(Gravity.CENTER);
+            MainActivity.LiquidGlass inGlass = new MainActivity.LiquidGlass(
+                    mSize / 2f, 0x7A12141A, host.glassSource, host.screenW, host.screenH, host.unit);
+            inGlass.lens = dp(5);
+            inGlass.rimStrength = 0.45f;
+            inputsBtn.setBackground(inGlass);
+            inputsBtn.setFocusable(true);
+            inputsBtn.setClickable(true);
+            ImageView inIcon = new ImageView(host);
+            inIcon.setImageBitmap(Glyphs.get("input", dp(19), 0xFFF4F4F6));
+            inputsBtn.addView(inIcon, new LinearLayout.LayoutParams(dp(19), dp(19)));
+            GradientDrawable inRing = new GradientDrawable();
+            inRing.setCornerRadius(mSize / 2f);
+            inRing.setColor(Color.TRANSPARENT);
+            inRing.setStroke(dp(2), Color.WHITE);
+            inputsBtn.setOnFocusChangeListener((v, has) -> {
+                v.setForeground(has ? inRing : null);
+                v.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f)
+                        .setDuration(115).setInterpolator(MainActivity.LIFT).start();
+            });
+            inputsBtn.setOnClickListener(v ->
+                    ControlPanelOverlay.openInputs(host, () -> host.showInputs(inputsBtn)));
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(mSize, mSize);
+            ilp.rightMargin = dp(10);
+            topRightRow.addView(inputsBtn, ilp);
+        }
 
         // Top-right Control Panel Button
         moonBtn = new LinearLayout(host);
@@ -323,6 +379,35 @@ final class SceneHome {
         }
         whoBar.setVisibility(View.VISIBLE);
         String curId = Profiles.current(host).id;
+        if (cards) {
+            // tvOS-style avatar circles: coloured disc + initial, active one ringed white.
+            for (Profiles.Profile p : ps) {
+                boolean active = p.id.equals(curId);
+                String name = I18n.profileName(host, p.name);
+                TextView av = new TextView(host);
+                av.setText(initialsOf(name));
+                Ui.textSize(av, 13.5f);
+                av.setTypeface(Ui.font(host, "semibold"));
+                av.setGravity(Gravity.CENTER);
+                av.setTextColor(0xFF14161C);
+                GradientDrawable disc = new GradientDrawable();
+                disc.setShape(GradientDrawable.OVAL);
+                disc.setColor(avatarColor(name));
+                av.setBackground(disc);
+                if (active) {
+                    GradientDrawable ring = new GradientDrawable();
+                    ring.setShape(GradientDrawable.OVAL);
+                    ring.setColor(Color.TRANSPARENT);
+                    ring.setStroke(dp(2), Color.WHITE);
+                    av.setForeground(ring);
+                }
+                int d = dp(30);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(d, d);
+                if (whoBar.getChildCount() > 0) lp.leftMargin = dp(8);
+                whoBar.addView(av, lp);
+            }
+            return;
+        }
         for (Profiles.Profile p : ps) {
             boolean active = p.id.equals(curId);
             TextView pill = new TextView(host);
@@ -343,6 +428,20 @@ final class SceneHome {
             whoBar.addView(pill, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+    }
+
+    private static String initialsOf(String name) {
+        if (name == null || name.trim().isEmpty()) return "?";
+        String[] parts = name.trim().split("\\s+");
+        if (parts.length == 1) return parts[0].substring(0, 1).toUpperCase();
+        return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
+    }
+
+    private static int avatarColor(String name) {
+        int[] palette = {0xFFF2A65A, 0xFFE86A6A, 0xFF5BC98C, 0xFFF5C95B,
+                0xFFB98BE8, 0xFF74B9E8, 0xFFEF8FB5};
+        int h = name == null ? 0 : name.hashCode();
+        return palette[Math.abs(h) % palette.length];
     }
 
     void refreshWeatherBtn() {
@@ -367,6 +466,434 @@ final class SceneHome {
     }
 
     // ---------------------------------------------------------------- Keep Watching Glass Shelf
+
+    // ------------------------------------------------------------------ Cards Home
+    // tvOS-style composition: three glass cards across the bottom of the scene. Card 1 is the
+    // newest "Keep watching" title, card 2 is the next one (or the Inputs switcher when there is
+    // nothing else queued), card 3 is a 2x3 app grid. All three share the launcher's liquid-glass
+    // material so they read as one surface family with the clock.
+
+    private String lastCardsSig = "";
+
+    private void buildCardsRow() {
+        cardsRow = new LinearLayout(host);
+        cardsRow.setOrientation(LinearLayout.HORIZONTAL);
+        cardsRow.setClipChildren(false);
+        cardsRow.setClipToPadding(false);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(150), Gravity.BOTTOM);
+        lp.leftMargin = dp(24);
+        lp.rightMargin = dp(24);
+        lp.bottomMargin = dp(26);
+        cardsLp = lp;
+        overlay.addView(cardsRow, lp);
+        reloadCards();
+    }
+
+    private void reloadCards() {
+        host.io.execute(() -> {
+            List<WatchCardData> list = host.cwEnabled() ? loadWatchCards() : new ArrayList<>();
+            host.handler.post(() -> populateCards(list));
+        });
+    }
+
+    private void populateCards(List<WatchCardData> list) {
+        if (cardsRow == null) return;
+        StringBuilder sb = new StringBuilder();
+        for (WatchCardData c : list) {
+            sb.append(c.key).append('|').append(c.title).append('|').append(c.progress).append(';');
+        }
+        sb.append("apps=").append(cardAppEntries().size());
+        String sig = sb.toString();
+        if (sig.equals(lastCardsSig) && cardWatch != null) return;
+        lastCardsSig = sig;
+
+        cardsRow.removeAllViews();
+        cardAppTiles.clear();
+        cardItems.clear();
+
+        cardWatch = buildArtCard(list.isEmpty() ? null : list.get(0), 0);
+        cardMid = list.size() > 1 ? buildArtCard(list.get(1), 1) : buildInputsCard();
+        View appsCard = buildAppsCard();
+
+        int gap = dp(10);
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        b.leftMargin = gap;
+        LinearLayout.LayoutParams c = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        c.leftMargin = gap;
+        cardsRow.addView(cardWatch, a);
+        cardsRow.addView(cardMid, b);
+        cardsRow.addView(appsCard, c);
+        cardsLastFocus = cardWatch;
+        cardsRow.post(() -> {
+            View f = host.getCurrentFocus();
+            if (f == null || f == whoBar) focusCardsPrimary();
+        });
+    }
+
+    /** Full-bleed artwork card (tvOS "Continue Watching" tile). */
+    private View buildArtCard(WatchCardData d, int index) {
+        FrameLayout card = new FrameLayout(host);
+        card.setFocusable(true);
+        card.setClickable(true);
+        card.setLongClickable(true);
+        card.setElevation(dp(6));
+        float r = dp(18);
+        card.setOutlineProvider(host.roundedOutline(new float[]{r}));
+        card.setClipToOutline(true);
+
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF2C313C, 0xFF15171D});
+        bg.setCornerRadius(r);
+        card.setBackground(bg);
+        if (d != null && d.thumb != null) {
+            ImageView art = new ImageView(host);
+            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            art.setImageBitmap(d.thumb);
+            card.addView(art, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        if (d == null) {
+            // Empty state: a dimmed Nuvio mark keeps the tile from reading as a black hole.
+            MainActivity.AppEntry nv = null;
+            for (MainActivity.AppEntry e : host.all.values()) {
+                if ("com.nuvio.tv".equals(e.pkg)) { nv = e; break; }
+            }
+            Bitmap mark = nv != null ? getCircleAppIcon(nv) : null;
+            if (mark != null) {
+                ImageView wm = new ImageView(host);
+                wm.setImageBitmap(mark);
+                wm.setAlpha(0.55f);
+                FrameLayout.LayoutParams wlp2 = new FrameLayout.LayoutParams(dp(54), dp(54));
+                wlp2.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                wlp2.topMargin = dp(24);
+                card.addView(wm, wlp2);
+            }
+        }
+
+        View vig = new View(host);
+        GradientDrawable vg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x0006080E, 0x1A06080E, 0xC806080E, 0xE806080E});
+        vg.setCornerRadius(r);
+        vig.setBackground(vg);
+        card.addView(vig, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout body = new LinearLayout(host);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setGravity(Gravity.BOTTOM);
+        body.setPadding(dp(15), dp(13), dp(15), dp(d == null ? 13 : 20));
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        card.addView(body, blp);
+
+        LinearLayout kicker = new LinearLayout(host);
+        kicker.setOrientation(LinearLayout.HORIZONTAL);
+        kicker.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(host);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setCornerRadius(dp(1f));
+        dotBg.setColor(0xF2FFFFFF);
+        dot.setBackground(dotBg);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(3.5f), dp(3.5f));
+        dotLp.rightMargin = dp(5);
+        kicker.addView(dot, dotLp);
+        TextView kickerTxt = new TextView(host);
+        Ui.textSize(kickerTxt, 8.5f);
+        kickerTxt.setTypeface(Ui.font(host, "semibold"));
+        kickerTxt.setLetterSpacing(0.14f);
+        kickerTxt.setTextColor(0xC7FFFFFF);
+        kickerTxt.setSingleLine(true);
+        kickerTxt.setText(d == null
+                ? I18n.s(host, "NUVIO", "NUVIO")
+                : (d.appName != null ? d.appName.toUpperCase(I18n.locale(host)) : I18n.s(host, "KEEP WATCHING", "İZLEMEYE DEVAM")));
+        kicker.addView(kickerTxt);
+        body.addView(kicker);
+
+        TextView titleTxt = new TextView(host);
+        Ui.textSize(titleTxt, 15.5f);
+        titleTxt.setTypeface(Ui.font(host, "semibold"));
+        titleTxt.setTextColor(0xFFF7F8FA);
+        titleTxt.setSingleLine(true);
+        titleTxt.setEllipsize(TextUtils.TruncateAt.END);
+        titleTxt.setText(d == null ? I18n.s(host, "Start watching", "İzlemeye başla") : d.title);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(4);
+        body.addView(titleTxt, tlp);
+
+        TextView subTxt = new TextView(host);
+        Ui.textSize(subTxt, 10.2f);
+        subTxt.setTypeface(Ui.font(host, "regular"));
+        subTxt.setTextColor(0xB8F4F4F6);
+        subTxt.setSingleLine(true);
+        subTxt.setEllipsize(TextUtils.TruncateAt.END);
+        subTxt.setText(d == null
+                ? I18n.s(host, "Nothing in progress yet", "Henüz devam eden bir şey yok")
+                : d.subtitle);
+        LinearLayout.LayoutParams slp2 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp2.topMargin = dp(1);
+        body.addView(subTxt, slp2);
+
+        if (d != null && HomeComposition.progressVisible(d.progress)) {
+            FrameLayout track = new FrameLayout(host);
+            GradientDrawable tb = new GradientDrawable();
+            tb.setCornerRadius(dp(1.5f));
+            tb.setColor(0x3DFFFFFF);
+            track.setBackground(tb);
+            View fill = new View(host);
+            GradientDrawable fb = new GradientDrawable();
+            fb.setCornerRadius(dp(1.5f));
+            fb.setColor(0xEBFFFFFF);
+            fill.setBackground(fb);
+            track.addView(fill, new FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT));
+            final FrameLayout trackRef = track;
+            final View fillRef = fill;
+            pendingBars.add(() -> {
+                int w = trackRef.getWidth();
+                if (w > 0) {
+                    FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
+                            HomeComposition.progressFillPx(w, d.progress),
+                            ViewGroup.LayoutParams.MATCH_PARENT);
+                    fillRef.setLayoutParams(flp);
+                }
+            });
+            FrameLayout.LayoutParams trLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(3f));
+            trLp.gravity = Gravity.BOTTOM;
+            trLp.leftMargin = dp(15);
+            trLp.rightMargin = dp(15);
+            trLp.bottomMargin = dp(13);
+            card.addView(track, trLp);
+        }
+
+        GradientDrawable ring = new GradientDrawable();
+        ring.setCornerRadius(r);
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(dp(2), Color.WHITE);
+        card.setOnFocusChangeListener((v, has) -> {
+            v.setForeground(has ? ring : null);
+            v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
+                    .translationZ(has ? dp(12) : 0)
+                    .setDuration(115).setInterpolator(MainActivity.LIFT).start();
+            flushPendingBars();
+        });
+        card.setOnClickListener(v -> {
+            if (d != null) {
+                openWatchCard(d);
+            } else {
+                openAppByPackage("com.nuvio.tv", v);
+            }
+        });
+        card.setOnLongClickListener(v -> {
+            if (d != null) showWatchCardMenu(v, d);
+            return d != null;
+        });
+        return card;
+    }
+
+    /** Inputs switcher, used for card 2 when there is no second in-progress title. */
+    private View buildInputsCard() {
+        FrameLayout card = new FrameLayout(host);
+        card.setFocusable(true);
+        card.setClickable(true);
+        card.setElevation(dp(6));
+        float r = dp(18);
+        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
+                r, 0x7A12141A, host.glassSource, host.screenW, host.screenH, host.unit);
+        glass.lens = dp(6);
+        glass.rimStrength = 0.45f;
+        card.setBackground(glass);
+
+        LinearLayout body = new LinearLayout(host);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setGravity(Gravity.BOTTOM);
+        body.setPadding(dp(15), dp(13), dp(15), dp(15));
+        card.addView(body, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout kicker = new LinearLayout(host);
+        kicker.setOrientation(LinearLayout.HORIZONTAL);
+        kicker.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView ic = new ImageView(host);
+        ic.setImageBitmap(Glyphs.get("input", dp(12), 0xC7FFFFFF));
+        LinearLayout.LayoutParams iclp = new LinearLayout.LayoutParams(dp(12), dp(12));
+        iclp.rightMargin = dp(5);
+        kicker.addView(ic, iclp);
+        TextView kt = new TextView(host);
+        Ui.textSize(kt, 8.5f);
+        kt.setTypeface(Ui.font(host, "semibold"));
+        kt.setLetterSpacing(0.14f);
+        kt.setTextColor(0xC7FFFFFF);
+        kt.setText(I18n.s(host, "INPUTS", "GİRİŞLER"));
+        kicker.addView(kt);
+        body.addView(kicker);
+
+        TextView titleTxt = new TextView(host);
+        Ui.textSize(titleTxt, 15.5f);
+        titleTxt.setTypeface(Ui.font(host, "semibold"));
+        titleTxt.setTextColor(0xFFF7F8FA);
+        titleTxt.setText(I18n.s(host, "Switch source", "Kaynak değiştir"));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(4);
+        body.addView(titleTxt, tlp);
+
+        TextView sub = new TextView(host);
+        Ui.textSize(sub, 10.2f);
+        sub.setTypeface(Ui.font(host, "regular"));
+        sub.setTextColor(0xB8F4F4F6);
+        sub.setText(I18n.s(host, "HDMI 1  ·  HDMI 2  ·  TV", "HDMI 1  ·  HDMI 2  ·  TV"));
+        LinearLayout.LayoutParams slp2 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp2.topMargin = dp(1);
+        body.addView(sub, slp2);
+
+        GradientDrawable ring = new GradientDrawable();
+        ring.setCornerRadius(r);
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(dp(2), Color.WHITE);
+        card.setOnFocusChangeListener((v, has) -> {
+            v.setForeground(has ? ring : null);
+            v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
+                    .translationZ(has ? dp(12) : 0)
+                    .setDuration(115).setInterpolator(MainActivity.LIFT).start();
+        });
+        card.setOnClickListener(v ->
+                ControlPanelOverlay.openInputs(host, () -> host.showInputs(card)));
+        return card;
+    }
+
+    /** Glass panel with a 2x3 grid of the first six launcher apps. */
+    private View buildAppsCard() {
+        FrameLayout card = new FrameLayout(host);
+        card.setFocusable(false);
+        card.setClipChildren(false);
+        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
+                dp(18), 0x7A12141A, host.glassSource, host.screenW, host.screenH, host.unit);
+        glass.lens = dp(6);
+        glass.rimStrength = 0.45f;
+        card.setBackground(glass);
+
+        LinearLayout col = new LinearLayout(host);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(10), dp(9), dp(10), dp(9));
+        card.addView(col, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        List<MainActivity.AppEntry> apps = cardAppEntries();
+        for (int row = 0; row < 2; row++) {
+            LinearLayout rowView = new LinearLayout(host);
+            rowView.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+            col.addView(rowView, rlp);
+            for (int c2 = 0; c2 < 3; c2++) {
+                int i = row * 3 + c2;
+                LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+                if (i < apps.size()) {
+                    rowView.addView(buildAppTile(apps.get(i)), cellLp);
+                } else {
+                    rowView.addView(new View(host), cellLp);
+                }
+            }
+        }
+        return card;
+    }
+
+    private View buildAppTile(MainActivity.AppEntry e) {
+        LinearLayout tile = new LinearLayout(host);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setFocusable(true);
+        tile.setClickable(true);
+        tile.setPadding(dp(2), dp(3), dp(2), dp(3));
+
+        ImageView icon = new ImageView(host);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap bmp = e.icon != null ? getCircleAppIcon(e) : null;
+        if (bmp != null) {
+            icon.setImageBitmap(bmp);
+        } else {
+            icon.setImageBitmap(Glyphs.get("apps", dp(34), 0xFFF4F4F6));
+        }
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        tile.addView(icon, ilp);
+
+        TextView label = new TextView(host);
+        Ui.textSize(label, 8.6f);
+        label.setTypeface(Ui.font(host, "regular"));
+        label.setTextColor(0xD9F4F4F6);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setGravity(Gravity.CENTER);
+        label.setText(e.label);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llp.topMargin = dp(3);
+        tile.addView(label, llp);
+
+        GradientDrawable ring = new GradientDrawable();
+        ring.setCornerRadius(dp(12));
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(dp(2), Color.WHITE);
+        tile.setOnFocusChangeListener((v, has) -> {
+            v.setForeground(has ? ring : null);
+            v.animate().withLayer().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+                    .setDuration(110).setInterpolator(MainActivity.LIFT).start();
+        });
+        tile.setOnClickListener(v -> host.launchAnimated(v, e));
+        cardAppTiles.add(tile);
+        return tile;
+    }
+
+    private List<MainActivity.AppEntry> cardAppEntries() {
+        List<MainActivity.AppEntry> out = new ArrayList<>();
+        for (MainActivity.AppEntry e : host.apps) {
+            if (e.key == null || GEAR_KEY.equals(e.key) || MORE_KEY.equals(e.key)
+                    || MainActivity.INPUTS_KEY.equals(e.key)) {
+                continue;
+            }
+            out.add(e);
+            if (out.size() >= 6) break;
+        }
+        return out;
+    }
+
+    private void openAppByPackage(String pkg, View from) {
+        for (MainActivity.AppEntry e : host.all.values()) {
+            if (pkg.equals(e.pkg) && e.launch != null) {
+                host.launchAnimated(from, e);
+                return;
+            }
+        }
+        Intent launch = host.getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+        if (launch == null) launch = host.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (launch != null) {
+            host.prepareForAppLaunch();
+            if (Suggestions.start(host, launch)) {
+                host.overridePendingTransition(R.anim.app_open_enter, R.anim.app_open_exit);
+            }
+        }
+    }
+
+    private final List<Runnable> pendingBars = new ArrayList<>();
+
+    private void flushPendingBars() {
+        if (pendingBars.isEmpty()) return;
+        List<Runnable> copy = new ArrayList<>(pendingBars);
+        pendingBars.clear();
+        for (Runnable r : copy) host.handler.post(r);
+    }
+
+    void focusCardsPrimary() {
+        View target = cardsLastFocus != null ? cardsLastFocus : cardWatch;
+        if (target != null) target.requestFocus();
+    }
 
     private void buildKeepWatchingShelf() {
         shelfBox = new LinearLayout(host);
@@ -418,6 +945,10 @@ final class SceneHome {
     }
 
     void refreshKeepWatching() {
+        if (cards) {
+            reloadCards();
+            return;
+        }
         if (shelfRow == null) return;
         applyEditorialLayout();
         shelfHeader.setText(I18n.s(host, "Keep watching", "İzlemeye devam et"));
@@ -1236,6 +1767,10 @@ final class SceneHome {
     }
 
     void focusDock(int idx) {
+        if (cards) {
+            focusCardsPrimary();
+            return;
+        }
         if (dockTiles.isEmpty()) return;
         int clamped = Math.max(0, Math.min(idx, dockTiles.size() - 1));
         focusedDockIdx = clamped;
@@ -1836,6 +2371,25 @@ final class SceneHome {
                 if (!down) closeSheet();
                 return true;
             }
+            return false;
+        }
+
+        if (cards) {
+            if (k == KeyEvent.KEYCODE_BACK) {
+                if (down) {
+                    backDownInHome = true;
+                } else if (backDownInHome) {
+                    backDownInHome = false;
+                    focusCardsPrimary();
+                }
+                return true;
+            }
+            if (k == KeyEvent.KEYCODE_MENU) {
+                if (!down) host.showControlCenter();
+                return true;
+            }
+            // Geometry-based focus search handles the cards grid; the system default does the
+            // rest (volume, media transport, home).
             return false;
         }
 

@@ -901,6 +901,15 @@ public class SettingsActivity extends Activity {
                     rebuildMainRows(); // re-label the Clock font / position scope notes
                 });
 
+        row(tr("Cards home", "Kartlı ana ekran"),
+                () -> Scenes.isHomeCards(this) ? tr("On", "Açık") : tr("Off", "Kapalı"),
+                () -> {
+                    boolean on = !Scenes.isHomeCards(this);
+                    Scenes.setHomeCards(this, on);
+                    if (on) Scenes.setHomeEditorial(this, true);
+                    refreshAll();
+                });
+
         row(Scenes.isHomeEditorial(this)
                 ? tr("Clock font (Classic home / lock screen)", "Saat yazı tipi (Klasik ana ekran / kilit ekranı)")
                 : tr("Clock font", "Saat yazı tipi"),

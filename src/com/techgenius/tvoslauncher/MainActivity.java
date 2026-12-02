@@ -122,6 +122,11 @@ public class MainActivity extends Activity {
             "com.brouken.player",
             "wishissue.wishybrowser",
             "com.voyagerfiles",
+            "com.playfy.tv",
+            "com.android.vending",
+            "com.gathin.photodream",
+            "ch.protonvpn.android",
+            "org.videolan.vlc",
             "org.localsend.localsend_app");
 
     static final PathInterpolator EASE = new PathInterpolator(0.2f, 0f, 0f, 1f);
@@ -269,6 +274,8 @@ public class MainActivity extends Activity {
     String activeLook;
     /** home_editorial value this activity was built with; a change on resume recreates Home. */
     boolean activeHomeEditorial;
+    /** home_cards value this activity was built with; a change on resume recreates Home. */
+    boolean activeHomeCards;
 
     final Runnable shelfUpdate = () -> {
         if (focusedIndex >= 0 && focusedIndex < shown.size()) {
@@ -298,6 +305,7 @@ public class MainActivity extends Activity {
         activeLang = I18n.getLang(this);
         activeLook = Scenes.getLook(this);
         activeHomeEditorial = Scenes.isHomeEditorial(this);
+        activeHomeCards = Scenes.isHomeCards(this);
 
         android.graphics.Point size = Ui.screen(this);
         screenW = size.x;
@@ -467,7 +475,8 @@ public class MainActivity extends Activity {
         super.onResume();
         if (!Profiles.current(this).id.equals(boundProfileId)
                 || !I18n.getLang(this).equals(activeLang) || !Scenes.getLook(this).equals(activeLook)
-                || HomeComposition.styleChanged(activeHomeEditorial, Scenes.isHomeEditorial(this))) {
+                || HomeComposition.styleChanged(activeHomeEditorial, Scenes.isHomeEditorial(this))
+                || activeHomeCards != Scenes.isHomeCards(this)) {
             recreate();
             return;
         }
@@ -3385,10 +3394,13 @@ public class MainActivity extends Activity {
         if (!prefs.getBoolean("placement_defaults_v2", false)) {
             hidden = new HashSet<>(prefs.contains(PREF_HIDDEN) ? hidden : DEFAULT_HIDDEN);
             other = new HashSet<>(prefs.contains(PREF_OTHER) ? other : DEFAULT_OTHER);
-            other.addAll(ALWAYS_OTHER); // Utilities are defaults, not an unbreakable restriction.
-            prefs.edit().putStringSet(PREF_HIDDEN, hidden).putStringSet(PREF_OTHER, other)
-                    .putBoolean("placement_defaults_v2", true).apply();
+            prefs.edit().putBoolean("placement_defaults_v2", true).apply();
         }
+        // ALWAYS_OTHER is re-applied every load (not just first-run) so future
+        // additions take effect even on devices with an existing placement_defaults_v2.
+        other = new HashSet<>(other);
+        other.addAll(ALWAYS_OTHER); // Utilities are defaults, not an unbreakable restriction.
+        prefs.edit().putStringSet(PREF_HIDDEN, hidden).putStringSet(PREF_OTHER, other).apply();
         Map<String, AppEntry> pool = new LinkedHashMap<>();
         for (AppEntry e : all.values()) {
             if (hidden.contains(e.key) || (e.pkg != null && hidden.contains(e.pkg))) {

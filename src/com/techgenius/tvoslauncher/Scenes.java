@@ -679,6 +679,15 @@ public final class Scenes {
         prefs(c).edit().putBoolean(HomeComposition.PREF_KEY, on).apply();
     }
 
+    /** Cards Home ("tvOS" composition): centred glass clock + three glass cards at the bottom. */
+    public static boolean isHomeCards(Context c) {
+        return prefs(c).getBoolean("home_cards", true);
+    }
+
+    public static void setHomeCards(Context c, boolean on) {
+        prefs(c).edit().putBoolean("home_cards", on).apply();
+    }
+
     public static String getClockStyle(Context c) {
         return prefs(c).getString("clock_style", CLOCK_STYLE_DUO);
     }
@@ -1239,7 +1248,8 @@ public final class Scenes {
                             + CustomMedia.getCustomSceneTimestamp(ctx, cSlot) + "|"
                             + CustomMedia.getCustomLockTimestamp(ctx) + "|"
                             + buildGreeting(ctx) + "|" + w + "x" + h + "|ed="
-                            + (!lockScreenMode && isHomeEditorial(ctx));
+                            + (!lockScreenMode && isHomeEditorial(ctx))
+                            + "|cards=" + (!lockScreenMode && isHomeCards(ctx));
                     if (!frameKey.equals(cachedFrameKey) || cachedFrameBmp == null
                             || cachedFrameBmp.getWidth() != w || cachedFrameBmp.getHeight() != h) {
                         if (cachedFrameBmp == null || cachedFrameBmp.getWidth() != w || cachedFrameBmp.getHeight() != h) {
@@ -1344,7 +1354,7 @@ public final class Scenes {
             clockShadowPaint.setTypeface(tf);
 
             if (android.os.Build.VERSION.SDK_INT >= 26) {
-                String varSettings = isDuo ? "'wght' 345, 'wdth' 75" : null;
+                String varSettings = isDuo ? "'wght' 575" : null;
                 clockFillPaint.setFontVariationSettings(varSettings);
                 clockWetPaint.setFontVariationSettings(varSettings);
                 clockFrostPaint.setFontVariationSettings(varSettings);
@@ -1550,38 +1560,70 @@ public final class Scenes {
         private void drawEditorialHome(Canvas canvas, LoadedScene ls, int w, int h) {
             Context ctx = getContext();
             HomeComposition.Metrics m = HomeComposition.compute(w, h, 1, 1f);
+            boolean cardsHome = isHomeCards(ctx);
 
-            // Calm dark scrim: a left-weighted wash behind the masthead plus a soft dock floor.
-            edScrimPaint.setShader(new LinearGradient(0, 0, w * 0.62f, 0,
-                    new int[]{Color.argb(120, 6, 8, 14), Color.argb(54, 6, 8, 14), Color.TRANSPARENT},
-                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, w * 0.62f, h * 0.62f, edScrimPaint);
-            edScrimPaint.setShader(new LinearGradient(0, h * 0.62f, 0, h,
-                    new int[]{Color.TRANSPARENT, Color.argb(96, 4, 6, 12)},
-                    null, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, h * 0.62f, w, h, edScrimPaint);
-            edScrimPaint.setShader(null);
+            // Calm dark scrim: left-weighted wash behind the masthead (editorial) or a symmetric
+            // top vignette + soft floor when the composition is the centred Cards home.
+            if (cardsHome) {
+                edScrimPaint.setShader(new LinearGradient(0, 0, 0, h,
+                        new int[]{Color.argb(132, 6, 8, 14), Color.argb(16, 6, 8, 14),
+                                Color.TRANSPARENT, Color.argb(126, 4, 6, 12)},
+                        new float[]{0f, 0.24f, 0.58f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, h, edScrimPaint);
+                edScrimPaint.setShader(null);
+            } else {
+                edScrimPaint.setShader(new LinearGradient(0, 0, w * 0.62f, 0,
+                        new int[]{Color.argb(120, 6, 8, 14), Color.argb(54, 6, 8, 14), Color.TRANSPARENT},
+                        new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w * 0.62f, h * 0.62f, edScrimPaint);
+                edScrimPaint.setShader(new LinearGradient(0, h * 0.62f, 0, h,
+                        new int[]{Color.TRANSPARENT, Color.argb(96, 4, 6, 12)},
+                        null, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, h * 0.62f, w, h, edScrimPaint);
+                edScrimPaint.setShader(null);
+            }
 
             if (ls.fg != null) {
                 drawCenterCrop(canvas, ls.fg, w, h);
             }
 
-            edGreetPaint.setTypeface(Ui.font(ctx, "medium"));
-            edGreetPaint.setTextSize(13f * m.u);
-            edGreetPaint.setLetterSpacing(0.015f);
-            edGreetPaint.setColor(Color.argb(230, 244, 246, 250));
-            edGreetPaint.setShadowLayer(8f * m.u, 0f, 1.5f * m.u, Color.argb(150, 0, 0, 0));
-            canvas.drawText(buildGreeting(ctx), m.left, m.greetBaseline, edGreetPaint);
-
             java.util.Calendar now = java.util.Calendar.getInstance();
-            edClockPaint.setTypeface(Ui.font(ctx, "display"));
-            edClockPaint.setTextSize(m.clockTextPx);
-            edClockPaint.setLetterSpacing(-0.02f);
+            String dateText = I18n.formatSceneDate(ctx, new Date());
             String clockText = HomeComposition.clockText(now.get(java.util.Calendar.HOUR_OF_DAY),
                     now.get(java.util.Calendar.MINUTE), isClock24h(ctx));
+
+            float clockSize = cardsHome ? 138f * m.u : m.clockTextPx;
+            float clockBaseline = cardsHome ? 296f * m.u : m.clockBaseline;
+            float dateBaseline = cardsHome ? 156f * m.u : m.dateBaseline;
+            float infoBaseline = cardsHome ? 336f * m.u : m.dateBaseline;
+
+            if (cardsHome) {
+                // Date sits above the clock, centred, like Apple TV's Home.
+                edGreetPaint.setTypeface(Ui.font(ctx, "semibold"));
+                edGreetPaint.setTextSize(14f * m.u);
+                edGreetPaint.setLetterSpacing(0.01f);
+                edGreetPaint.setColor(Color.argb(236, 246, 248, 252));
+                edGreetPaint.setShadowLayer(10f * m.u, 0f, 2f * m.u, Color.argb(165, 0, 0, 0));
+                float dw = edGreetPaint.measureText(dateText);
+                canvas.drawText(dateText, (w - dw) / 2f, dateBaseline, edGreetPaint);
+                edGreetPaint.clearShadowLayer();
+            } else {
+                edGreetPaint.setTypeface(Ui.font(ctx, "medium"));
+                edGreetPaint.setTextSize(13f * m.u);
+                edGreetPaint.setLetterSpacing(0.015f);
+                edGreetPaint.setColor(Color.argb(230, 244, 246, 250));
+                edGreetPaint.setShadowLayer(8f * m.u, 0f, 1.5f * m.u, Color.argb(150, 0, 0, 0));
+                canvas.drawText(buildGreeting(ctx), m.left, m.greetBaseline, edGreetPaint);
+            }
+
             // The existing scene texture is blurred, wallpaper-coloured glass. Sample it in
             // screen coordinates so sky/ridge colours continue through the digits, not a
             // rectangular panel. This runs only when the cached minute frame is rebuilt.
+            edClockPaint.setTypeface(Ui.font(ctx, "display"));
+            edClockPaint.setTextSize(clockSize);
+            edClockPaint.setLetterSpacing(-0.02f);
+            float clockW = edClockPaint.measureText(clockText);
+            float clockX = cardsHome ? (w - clockW) / 2f : m.left;
             edClockPaint.setStyle(Paint.Style.FILL);
             edClockPaint.setColor(Color.WHITE);
             edClockPaint.setAlpha(220);
@@ -1597,36 +1639,45 @@ public final class Scenes {
                 edClockPaint.setColor(Color.argb(135, 230, 240, 255));
             }
             edClockPaint.setShadowLayer(7f * m.u, 0f, 2f * m.u, Color.argb(130, 0, 0, 0));
-            canvas.drawText(clockText, m.left, m.clockBaseline, edClockPaint);
+            canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
             edClockPaint.clearShadowLayer();
             edClockPaint.setAlpha(255);
-            float glassTop = m.clockBaseline + edClockPaint.ascent();
+            float glassTop = clockBaseline + edClockPaint.ascent();
             // A restrained frost/specular wash: the centre stays clear and tinted.
-            edClockPaint.setShader(new LinearGradient(m.left, glassTop,
-                    m.left + m.clockTextPx * 1.6f, m.clockBaseline,
+            edClockPaint.setShader(new LinearGradient(clockX, glassTop,
+                    clockX + clockW, clockBaseline,
                     new int[]{Color.argb(135, 245, 250, 255), Color.argb(32, 230, 242, 255),
                             Color.argb(80, 245, 250, 255)},
                     new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawText(clockText, m.left, m.clockBaseline, edClockPaint);
+            canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
             // Thin lit bevel makes the glass readable over both sky and dark foliage.
             edClockPaint.setStyle(Paint.Style.STROKE);
             edClockPaint.setStrokeWidth(Math.max(1f, 0.65f * m.u));
-            edClockPaint.setShader(new LinearGradient(0, glassTop, 0, m.clockBaseline,
+            edClockPaint.setShader(new LinearGradient(0, glassTop, 0, clockBaseline,
                     new int[]{Color.argb(220, 250, 253, 255), Color.argb(70, 225, 239, 255),
                             Color.argb(155, 245, 250, 255)},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawText(clockText, m.left, m.clockBaseline, edClockPaint);
+            canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
             edClockPaint.setStyle(Paint.Style.FILL);
             edClockPaint.setShader(null);
 
             String desc = weatherDesc != null && !weatherDesc.isEmpty() ? I18n.t(ctx, weatherDesc) : null;
             edInfoPaint.setTypeface(Ui.font(ctx, "medium"));
-            edInfoPaint.setTextSize(14f * m.u);
+            edInfoPaint.setTextSize((cardsHome ? 11.5f : 14f) * m.u);
             edInfoPaint.setLetterSpacing(0.01f);
-            edInfoPaint.setColor(Color.argb(240, 246, 247, 251));
+            edInfoPaint.setColor(Color.argb(cardsHome ? 205 : 240, 246, 247, 251));
             edInfoPaint.setShadowLayer(8f * m.u, 0f, 1.5f * m.u, Color.argb(150, 0, 0, 0));
-            canvas.drawText(HomeComposition.infoLine(I18n.formatSceneDate(ctx, new Date()),
-                    weatherTemp, desc), m.left, m.dateBaseline, edInfoPaint);
+            if (cardsHome) {
+                String info = weatherTemp == null || weatherTemp.isEmpty() ? ""
+                        : weatherTemp + (desc == null ? "" : "   " + desc);
+                if (!info.isEmpty()) {
+                    float iw = edInfoPaint.measureText(info);
+                    canvas.drawText(info, (w - iw) / 2f, infoBaseline, edInfoPaint);
+                }
+            } else {
+                canvas.drawText(HomeComposition.infoLine(dateText, weatherTemp, desc),
+                        m.left, infoBaseline, edInfoPaint);
+            }
         }
 
         private static String buildGreeting(Context c) {
