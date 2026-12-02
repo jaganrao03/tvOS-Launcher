@@ -1145,7 +1145,7 @@ final class SceneHome {
         halo.setAlpha(0);
         tile.setBackground(halo);
         tile.setOnFocusChangeListener((v, has) -> {
-            if (v.getBackground() != null) v.getBackground().setAlpha(has ? 255 : 0);
+            if (v.getBackground() != null) v.getBackground().setAlpha(has ? 128 : 0);
             label.setTextColor(has ? 0xFFFFFFFF : 0xE6F4F4F6);
             icon.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f)
                     .setDuration(110).setInterpolator(MainActivity.LIFT).start();
