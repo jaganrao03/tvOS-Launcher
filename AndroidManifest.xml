@@ -117,6 +117,15 @@
             </intent-filter>
         </service>
 
+        <!-- Ambient preview: the same surface the dream draws, reachable on firmware that
+             never activates Android dreams. -->
+        <activity
+            android:name=".AmbientPreviewActivity"
+            android:exported="true"
+            android:label="Ambient preview"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode" />
+
         <!-- Ambient screensaver: runs when the TV goes idle instead of a separate app. -->
         <service
             android:name=".AmbientDream"

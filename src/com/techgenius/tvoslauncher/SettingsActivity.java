@@ -3988,6 +3988,9 @@ public class SettingsActivity extends Activity {
         row(tr("Preview Lock Screen now", "Kilit Ekranını şimdi önizle"),
                 () -> "›",
                 () -> MainActivity.triggerLockScreen(this));
+        row(tr("Preview screensaver", "Ekran koruyucuyu önizle"),
+                () -> "›",
+                () -> startActivity(new Intent(this, AmbientPreviewActivity.class)));
 
         section(tr("NIGHT SCENES", "GECE SAHNELERİ"));
         for (Scenes.Spec spec : Scenes.ALL) {
