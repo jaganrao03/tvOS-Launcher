@@ -492,7 +492,7 @@ final class SceneHome {
         cardsRow.setClipChildren(false);
         cardsRow.setClipToPadding(false);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(192), Gravity.BOTTOM);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(210), Gravity.BOTTOM);
         lp.leftMargin = dp(24);
         lp.rightMargin = dp(24);
         lp.bottomMargin = dp(26);
@@ -1068,7 +1068,7 @@ final class SceneHome {
     }
 
     private View buildAppTile(MainActivity.AppEntry e) {
-        return buildAppTile(e, 62, 11.0f);
+        return buildAppTile(e, 70, 12.0f);
     }
 
     private View buildAppTile(MainActivity.AppEntry e, int iconDp, float labelSp) {
@@ -1101,7 +1101,7 @@ final class SceneHome {
         label.setText(e.label);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        llp.topMargin = dp(7);
+        llp.topMargin = dp(4);
         tile.addView(label, llp);
 
         GradientDrawable ring = new GradientDrawable();
@@ -1312,11 +1312,11 @@ final class SceneHome {
                 rowView = new LinearLayout(host);
                 rowView.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(132));
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(152));
                 rlp.bottomMargin = dp(8);
                 col.addView(rowView, rlp);
             }
-            View tile = buildAppTile(all.get(i), 64, 11.4f);
+            View tile = buildAppTile(all.get(i), 78, 12.6f);
             if (first == null) first = tile;
             GradientDrawable cell = new GradientDrawable();
             cell.setCornerRadius(dp(20));
