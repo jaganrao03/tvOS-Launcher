@@ -1623,7 +1623,7 @@ public final class Scenes {
             edClockPaint.setTextSize(clockSize);
             // Taller digits without a wider clock: squeeze horizontally back to the old width
             // so the clock and the line under it clear the card row.
-            edClockPaint.setTextScaleX(cardsHome ? 0.785f : 1f);
+            edClockPaint.setTextScaleX(cardsHome ? 0.86f : 1f);
             edClockPaint.setLetterSpacing(-0.02f);
             float clockW = edClockPaint.measureText(clockText);
             float clockX = cardsHome ? (w - clockW) / 2f : m.left;
@@ -1670,14 +1670,9 @@ public final class Scenes {
             edInfoPaint.setLetterSpacing(0.01f);
             edInfoPaint.setColor(Color.argb(cardsHome ? 205 : 240, 246, 247, 251));
             edInfoPaint.setShadowLayer(8f * m.u, 0f, 1.5f * m.u, Color.argb(150, 0, 0, 0));
-            if (cardsHome) {
-                String info = weatherTemp == null || weatherTemp.isEmpty() ? ""
-                        : weatherTemp + (desc == null ? "" : "   " + desc);
-                if (!info.isEmpty()) {
-                    float iw = edInfoPaint.measureText(info);
-                    canvas.drawText(info, (w - iw) / 2f, infoBaseline, edInfoPaint);
-                }
-            } else {
+            // Cards home carries the weather in its middle panel, so the masthead keeps only
+            // date + clock. The line stays for the other compositions.
+            if (!cardsHome) {
                 canvas.drawText(HomeComposition.infoLine(dateText, weatherTemp, desc),
                         m.left, infoBaseline, edInfoPaint);
             }
