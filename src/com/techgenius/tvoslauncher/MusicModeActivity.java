@@ -60,11 +60,13 @@ public class MusicModeActivity extends Activity {
     private TextView timeView;
     private TextView stateView;
     private TextView transport;
+    private View transportRow;
     private ProgressBar bar;
     private ListView list;
 
     private final List<JellyfinClient.Track> tracks = new ArrayList<>();
     private MediaPlayer mp;
+    private boolean playerPrepared;
     private MediaSession session;
     private int idx = -1;
     private boolean paused;
@@ -78,8 +80,9 @@ public class MusicModeActivity extends Activity {
         fade(subView, 0f);
         fade(timeView, 0f);
         fade(transport, 0f);
-        fade(stateView, 0.25f);
-        if (bar != null) bar.animate().alpha(0.25f).setDuration(400).start();
+        fade(transportRow, 0f);
+        fade(stateView, 0f);
+        if (bar != null) bar.animate().alpha(0f).setDuration(400).start();
     };
 
     private final Runnable tick = new Runnable() {
@@ -247,6 +250,7 @@ public class MusicModeActivity extends Activity {
         playerView.addView(timeView, tmlp);
 
         LinearLayout row = new LinearLayout(this);
+        transportRow = row;
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
@@ -417,11 +421,23 @@ public class MusicModeActivity extends Activity {
             return;
         }
         mp.setOnPreparedListener(p -> {
+            if (p != mp) return;
+            playerPrepared = true;
             p.start();
             paused = false;
             showPlayer();
             h.removeCallbacks(tick);
             h.post(tick);
+        });
+        mp.setOnErrorListener((p, what, extra) -> {
+            if (p == mp) {
+                playerPrepared = false;
+                paused = true;
+                h.removeCallbacks(tick);
+                stateView.setText("MUSIC MODE  ·  PLAYBACK ERROR");
+                showControls();
+            }
+            return true;
         });
         mp.setOnCompletionListener(p -> step(1));
         mp.prepareAsync();
@@ -441,6 +457,7 @@ public class MusicModeActivity extends Activity {
             if (!tracks.isEmpty()) play(idx < 0 ? 0 : idx);
             return;
         }
+        if (!playerPrepared) return;
         if (mp.isPlaying()) {
             mp.pause();
             paused = true;
@@ -453,9 +470,11 @@ public class MusicModeActivity extends Activity {
     }
 
     private void releasePlayer() {
+        boolean wasPrepared = playerPrepared;
+        playerPrepared = false;
         if (mp != null) {
             try {
-                mp.stop();
+                if (wasPrepared) mp.stop();
             } catch (Exception ignored) {
             }
             mp.release();
@@ -484,13 +503,16 @@ public class MusicModeActivity extends Activity {
         titleView.setAlpha(1f);
         subView.setAlpha(1f);
         timeView.setAlpha(1f);
+        stateView.setAlpha(1f);
+        transport.setAlpha(1f);
+        transportRow.setAlpha(1f);
         if (bar != null) bar.setAlpha(1f);
         h.removeCallbacks(hideUi);
         h.postDelayed(hideUi, HIDE_AFTER_MS);
     }
 
     private void updateProgress() {
-        if (mp == null) return;
+        if (mp == null || !playerPrepared) return;
         int dur = 0;
         int pos = 0;
         try {
