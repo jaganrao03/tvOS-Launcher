@@ -1592,10 +1592,10 @@ public final class Scenes {
             String clockText = HomeComposition.clockText(now.get(java.util.Calendar.HOUR_OF_DAY),
                     now.get(java.util.Calendar.MINUTE), isClock24h(ctx));
 
-            float clockSize = cardsHome ? 154f * m.u : m.clockTextPx;
-            float clockBaseline = cardsHome ? 254f * m.u : m.clockBaseline;
-            float dateBaseline = cardsHome ? 118f * m.u : m.dateBaseline;
-            float infoBaseline = cardsHome ? 292f * m.u : m.dateBaseline;
+            float clockSize = cardsHome ? 178f * m.u : m.clockTextPx;
+            float clockBaseline = cardsHome ? 244f * m.u : m.clockBaseline;
+            float dateBaseline = cardsHome ? 100f * m.u : m.dateBaseline;
+            float infoBaseline = cardsHome ? 274f * m.u : m.dateBaseline;
 
             if (cardsHome) {
                 // Date sits above the clock, centred, like Apple TV's Home.
@@ -1623,7 +1623,7 @@ public final class Scenes {
             edClockPaint.setTextSize(clockSize);
             // Taller digits without a wider clock: squeeze horizontally back to the old width
             // so the clock and the line under it clear the card row.
-            edClockPaint.setTextScaleX(cardsHome ? 0.9f : 1f);
+            edClockPaint.setTextScaleX(cardsHome ? 0.785f : 1f);
             edClockPaint.setLetterSpacing(-0.02f);
             float clockW = edClockPaint.measureText(clockText);
             float clockX = cardsHome ? (w - clockW) / 2f : m.left;
