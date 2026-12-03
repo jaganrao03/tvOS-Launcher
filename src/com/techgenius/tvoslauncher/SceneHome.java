@@ -554,7 +554,7 @@ final class SceneHome {
         if (nowLive) cardNow = cardMid;
         View appsCard = buildAppsCard();
 
-        int gap = dp(10);
+        int gap = dp(30);
         LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         b.leftMargin = gap;
@@ -563,6 +563,24 @@ final class SceneHome {
         cardsRow.addView(cardWatch, a);
         cardsRow.addView(cardMid, b);
         cardsRow.addView(appsCard, c);
+        // Weight alone left the first panel ~12 px wider than the others (it measured its own
+        // content), which read as an uneven, too-tight join. Pin all three to the same width and
+        // an identical gap once the row has a real width.
+        cardsRow.post(() -> {
+            int w = cardsRow.getWidth();
+            if (w <= 0 || cardsRow.getChildCount() != 3) return;
+            int g = gap;
+            int cw = (w - 2 * g) / 3;
+            for (int i = 0; i < 3; i++) {
+                View ch = cardsRow.getChildAt(i);
+                LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) ch.getLayoutParams();
+                p.width = cw;
+                p.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                p.weight = 0f;
+                p.leftMargin = i == 0 ? 0 : g;
+                ch.setLayoutParams(p);
+            }
+        });
         cardsLastFocus = cardWatch;
         cardsRow.post(() -> {
             View f = host.getCurrentFocus();
@@ -715,7 +733,7 @@ final class SceneHome {
         ring.setStroke(dp(1.5f), 0xD9FFFFFF);
         card.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? ring : null);
-            v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
+            v.animate().withLayer().scaleX(has ? 1.02f : 1f).scaleY(has ? 1.02f : 1f)
                     .translationZ(has ? dp(12) : 0)
                     .setDuration(115).setInterpolator(MainActivity.LIFT).start();
             flushPendingBars();
@@ -917,7 +935,7 @@ final class SceneHome {
         ring.setStroke(dp(1.5f), 0xD9FFFFFF);
         card.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? ring : null);
-            v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
+            v.animate().withLayer().scaleX(has ? 1.02f : 1f).scaleY(has ? 1.02f : 1f)
                     .translationZ(has ? dp(12) : 0)
                     .setDuration(115).setInterpolator(MainActivity.LIFT).start();
         });
@@ -1039,7 +1057,7 @@ final class SceneHome {
         ring.setStroke(dp(1.5f), 0xD9FFFFFF);
         card.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? ring : null);
-            v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
+            v.animate().withLayer().scaleX(has ? 1.02f : 1f).scaleY(has ? 1.02f : 1f)
                     .translationZ(has ? dp(12) : 0)
                     .setDuration(115).setInterpolator(MainActivity.LIFT).start();
         });
@@ -1389,7 +1407,7 @@ final class SceneHome {
         ring.setStroke(dp(1.5f), 0xD9FFFFFF);
         card.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? ring : null);
-            v.animate().withLayer().scaleX(has ? 1.045f : 1f).scaleY(has ? 1.045f : 1f)
+            v.animate().withLayer().scaleX(has ? 1.02f : 1f).scaleY(has ? 1.02f : 1f)
                     .translationZ(has ? dp(12) : 0)
                     .setDuration(115).setInterpolator(MainActivity.LIFT).start();
         });
