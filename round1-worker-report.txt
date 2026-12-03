@@ -1,0 +1,48 @@
+Round 1 TV worker report — supersedes prior v26 TV handoff
+
+Repository: /home/jagan/tvos-ref/tvOS-Launcher
+Review read: /home/jagan/notes/tv-launcher-pending/20261114-234552-hermes-backup-cw/review-round1.log
+
+Changed in this round (relative to repository):
+src/com/techgenius/tvoslauncher/ArtworkStore.java (new)
+src/com/techgenius/tvoslauncher/MediaWatchService.java
+src/com/techgenius/tvoslauncher/MainActivity.java
+src/com/techgenius/tvoslauncher/BackupFormat.java
+src/com/techgenius/tvoslauncher/HomeBackup.java
+src/com/techgenius/tvoslauncher/HermesContract.java
+src/com/techgenius/tvoslauncher/HermesActivity.java
+tests/test_round1.py (new)
+
+1: ArtworkStore uses SHA256 of compressed bytes and stable 64-hex .jpg names; existing files are reused, never pruned. A 32-entry weak bitmap identity/generation cache avoids re-encoding unchanged bitmaps. Duplicate raw samples do not persist changing extrapolated positions. All metadata merges before equality detection; identical merged entries skip history writes. Fresh samples still preserve dismissal/revival behavior. Historical artwork remains untouched.
+2: MainActivity records the bound profile ID when binding preferences in onCreate; onResume compares current ID before any normal refresh and recreates if different. Host test compiles and executes the actual onResume guard with minimal stubs, reproducing the old failure before changes.
+3: Removed 10000-entry rejection. Shared 32 MiB UTF8 serialized bound for import, export, and restore. Export validates/serializes/checks bytes before creating its destination. Mandatory pre-restore export remains required and fails explicitly for unsupported size; no restore writes bypass it. Compact JSON avoids an unnecessary pretty-print expansion. Test validates and round-trips 10001 entries exceeding 4 MiB, and rejects malformed/oversize inputs.
+5: TTS policy now supports reply AND error with speak=true.
+6: Pure HermesContract.Tracker has bounded 128 ID/state records, process-wide Activity instance, and no text retention. Only listening starts unknown voice requests. New listening supersedes previous request. Unknown replies, stale requests, terminal regressions, and dismissed requests are rejected. finish() tombstones the active request (Back/button/timeout/disconnect). Static state survives Activity recreation, not process death. Setup does not register or advance voice request IDs. Regression includes A-listening/B-listening/A-reply rejected/B-reply accepted/B-thinking rejected/dismiss-B/late-B rejected, setup independence and cache bound.
+7: Removed shell provenance reflection and enabled-extra processing entirely. Only setup remote button toggles enabled. Exported activity retains DUMP protection.
+8: Java 2000 UTF16-unit contract preserved. Exact-boundary supplementary emoji/mixed ASCII tests added. Python worker changes and finding 4 belong to voice worker; no voice repository edits made here.
+
+Verification:
+New tests were written and run FIRST, before production changes:
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_round1.py -v
+Result exit 1: actual onResume assertion failure; provisioning assertion failure; missing new tracker/serialization APIs caused compile failures. Evidence: /home/jagan/tvos-ref/tvOS-Launcher/round1-red.log
+Additional production-record/artwork behavioral harness added afterward.
+
+Final full host suite:
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+Result exit 0: 6 tests in 5.151s, including 10 placement assertions, actual record() method execution with minimal Android stubs, actual onResume guard, SHA256/bitmap-generation identity dedup, historical art preservation, metadata merging on duplicate playback samples, duplicate persistence suppression, dismissal revival, 10001-entry >4MiB roundtrip, tracker and emoji checks.
+Evidence: /home/jagan/tvos-ref/tvOS-Launcher/round1-green.log
+Existing EnhancementTest compiled with actual BackupFormat, ContinuePolicy, HermesContract: PASS 24 behavioral checks.
+git diff --check: exit 0.
+sha256sum -c round1-baseline.sha256: Scenes.java, Ui.java, and every font all OK (unchanged).
+
+Staged build command:
+python3 /home/jagan/.hermes/cache/scratch/build-tvos-v26-candidate.py
+Result exit 0: Android resource linking, javac, d8, alignment, signing; deprecation notes only.
+APK: /home/jagan/.hermes/cache/scratch/tvos-v26-candidate-tq9s2us6/build/tvos-home.apk
+Build log: /home/jagan/.hermes/cache/scratch/tvos-v26-candidate-tq9s2us6/build.log
+SHA256: d74459a317908b731a17cf54b97874a6a63b7b8785d61082ff73fb6ef1ce0ea5
+apksigner verify: exit 0.
+aapt2 dump badging: versionCode 26, versionName 2.1.5-jaggu.10-hermes-backup-cw.
+All staged Java sources compared byte-for-byte with repository: zero mismatches.
+
+No installation, commits, pushes, git staging, service/config edits, TV commands, or voice repo edits. Scenes/Ui/fonts preserved. Staged build uses existing debug key; installed-device signing match not checked. No device/UI/TTS-engine/SAF acceptance is claimed. Restore still is not a multi-file transaction; required retained pre-restore backup covers recovery after explicit I/O failure. Runtime Android callbacks and actual media continuity remain for authorized device review.

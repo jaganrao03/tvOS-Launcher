@@ -60,6 +60,7 @@
         android:banner="@drawable/banner"
         android:theme="@style/HomeTheme"
         android:requestLegacyExternalStorage="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="false">
 
         <activity
@@ -123,6 +124,17 @@
             android:name=".AmbientPreviewActivity"
             android:exported="true"
             android:label="Ambient preview"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode" />
+
+        <!-- Music mode: black screen, audio keeps playing through the Jellyfin library. -->
+        <activity
+            android:name=".MusicModeActivity"
+            android:exported="true"
+            android:label="Music mode"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode" />
 

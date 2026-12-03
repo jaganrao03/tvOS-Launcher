@@ -1,0 +1,15 @@
+test_inputs_dock_optical_size_and_stroke (test_dock_placement.DockPlacementTests.test_inputs_dock_optical_size_and_stroke) ... ok
+test_real_placement_logic (test_dock_placement.DockPlacementTests.test_real_placement_logic) ... 10 placement assertions passed
+ok
+test_artwork_and_actual_record (test_round1.Round1Tests.test_artwork_and_actual_record) ... PASS actual record metadata merge, duplicate persistence, dismissal revival; artwork identity/generation/SHA256 dedup/history/bounded cache
+ok
+test_contract_and_large_backup (test_round1.Round1Tests.test_contract_and_large_backup) ... PASS tracker, UTF16, error speech, 10001-entry >4MiB backup roundtrip and malformed/oversize rejection
+ok
+test_provisioning_and_record_guards (test_round1.Round1Tests.test_provisioning_and_record_guards) ... ok
+test_resume_actual_guard (test_round1.Round1Tests.test_resume_actual_guard) ... PASS actual onResume profile guard
+ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 5.151s
+
+OK

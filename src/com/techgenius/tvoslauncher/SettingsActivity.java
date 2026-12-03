@@ -3991,6 +3991,9 @@ public class SettingsActivity extends Activity {
         row(tr("Preview screensaver", "Ekran koruyucuyu önizle"),
                 () -> "›",
                 () -> startActivity(new Intent(this, AmbientPreviewActivity.class)));
+        row(tr("Music mode (Jellyfin)", "Müzik modu (Jellyfin)"),
+                () -> "›",
+                () -> startActivity(new Intent(this, MusicModeActivity.class)));
 
         section(tr("NIGHT SCENES", "GECE SAHNELERİ"));
         for (Scenes.Spec spec : Scenes.ALL) {

@@ -1,0 +1,79 @@
+test_contract_and_large_backup (test_round1.Round1Tests.test_contract_and_large_backup) ... /home/jagan/.hermes/cache/scratch/round1-hcdjlnrr/Round1Harness.java:6: error: cannot find symbol
+ HermesContract.Tracker t=new HermesContract.Tracker();
+               ^
+  symbol:   class Tracker
+  location: class HermesContract
+/home/jagan/.hermes/cache/scratch/round1-hcdjlnrr/Round1Harness.java:6: error: cannot find symbol
+ HermesContract.Tracker t=new HermesContract.Tracker();
+                                            ^
+  symbol:   class Tracker
+  location: class HermesContract
+/home/jagan/.hermes/cache/scratch/round1-hcdjlnrr/Round1Harness.java:18: error: cannot find symbol
+ ok(HermesContract.shouldSpeak("error",true,"failure"));
+                  ^
+  symbol:   method shouldSpeak(String,boolean,String)
+  location: class HermesContract
+/home/jagan/.hermes/cache/scratch/round1-hcdjlnrr/Round1Harness.java:19: error: cannot find symbol
+ ok(!HermesContract.shouldSpeak("thinking",true,"wait"));
+                   ^
+  symbol:   method shouldSpeak(String,boolean,String)
+  location: class HermesContract
+/home/jagan/.hermes/cache/scratch/round1-hcdjlnrr/Round1Harness.java:24: error: cannot find symbol
+ byte[] bytes=BackupFormat.serialize(root); ok(bytes.length>4*1024*1024);
+                          ^
+  symbol:   method serialize(JSONObject)
+  location: class BackupFormat
+/home/jagan/.hermes/cache/scratch/round1-hcdjlnrr/Round1Harness.java:27: error: cannot find symbol
+ boolean bad=false;try{BackupFormat.serialize(root);}catch(Exception e){bad=true;}ok(bad);
+                                   ^
+  symbol:   method serialize(JSONObject)
+  location: class BackupFormat
+/home/jagan/.hermes/cache/scratch/round1-hcdjlnrr/Round1Harness.java:28: error: cannot find symbol
+ bad=false;try{BackupFormat.checkSize(BackupFormat.LIMIT+1L);}catch(Exception e){bad=true;}ok(bad);
+                                                  ^
+  symbol:   variable LIMIT
+  location: class BackupFormat
+7 errors
+ERROR
+test_provisioning_and_record_guards (test_round1.Round1Tests.test_provisioning_and_record_guards) ... FAIL
+test_resume_actual_guard (test_round1.Round1Tests.test_resume_actual_guard) ... Exception in thread "main" java.lang.AssertionError: profile restore failed to recreate
+	at ResumeHarness.main(ResumeHarness.java:12)
+ERROR
+
+======================================================================
+ERROR: test_contract_and_large_backup (test_round1.Round1Tests.test_contract_and_large_backup)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/jagan/tvos-ref/tvOS-Launcher/tests/test_round1.py", line 45, in test_contract_and_large_backup
+    subprocess.run(['javac','--release','11','-cp',JSON,'-d',tmp,str(p/'Round1Harness.java'),str(SRC/'HermesContract.java'),str(SRC/'BackupFormat.java')],check=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/jagan/.hermes/tools/python-3.14.9+20261021-linux-x64/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['javac', '--release', '11', '-cp', '/home/jagan/.hermes/cache/scratch/tvos-v26-tests/json.jar', '-d', '/home/jagan/.hermes/cache/scratch/round1-hcdjlnrr', '/home/jagan/.hermes/cache/scratch/round1-hcdjlnrr/Round1Harness.java', '/home/jagan/tvos-ref/tvOS-Launcher/src/com/techgenius/tvoslauncher/HermesContract.java', '/home/jagan/tvos-ref/tvOS-Launcher/src/com/techgenius/tvoslauncher/BackupFormat.java']' returned non-zero exit status 1.
+
+======================================================================
+ERROR: test_resume_actual_guard (test_round1.Round1Tests.test_resume_actual_guard)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/jagan/tvos-ref/tvOS-Launcher/tests/test_round1.py", line 64, in test_resume_actual_guard
+    subprocess.run(['java','-cp',tmp,'ResumeHarness'],check=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/jagan/.hermes/tools/python-3.14.9+20261021-linux-x64/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['java', '-cp', '/home/jagan/.hermes/cache/scratch/resume-fv8bpker', 'ResumeHarness']' returned non-zero exit status 1.
+
+======================================================================
+FAIL: test_provisioning_and_record_guards (test_round1.Round1Tests.test_provisioning_and_record_guards)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/jagan/tvos-ref/tvOS-Launcher/tests/test_round1.py", line 68, in test_provisioning_and_record_guards
+    self.assertNotIn('launchedByShell',activity)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'launchedByShell' unexpectedly found in 'package com.techgenius.tvoslauncher;\n\nimport android.app.Activity;\nimport android.content.Intent;\nimport android.os.*;\nimport android.speech.tts.TextToSpeech;\nimport android.view.*;\nimport android.widget.*;\nimport android.graphics.Color;\nimport android.graphics.drawable.GradientDrawable;\n\n/** ADB display client only: never captures audio or opens a socket. */\npublic class HermesActivity extends Activity {\n    private final Handler timer=new Handler(Looper.getMainLooper());\n    private TextToSpeech tts;\n    private int generation;\n    private boolean ready;\n    private static final String PRIVACY="The existing laptop microphone handles the local always-listening wake word. This TV only displays replies; it never records audio. Anyone near this shared TV can read replies. Disconnecting here disables TV integration, NOT the laptop microphone. Use the laptop controls to mute its microphone. Back dismisses this panel.";\n    static boolean enabled(android.content.Context c) { return c.getSharedPreferences("hermes_tv",0).getBoolean("enabled",false); }\n    private void enable(boolean on) {\n        if(!getSharedPreferences("hermes_tv",0).edit().putBoolean("enabled",on).commit())\n            Toast.makeText(this,"Could not save TV integration setting",Toast.LENGTH_LONG).show();\n    }\n    @Override public void onCreate(Bundle b) { super.onCreate(b); receive(getIntent(),true); }\n    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); receive(i,false); }\n    // Framework provenance, never referrer or caller-supplied extras. Fail closed on older devices.\n    private boolean launchedByShell() {\n        try { java.lang.reflect.Method m=Activity.class.getDeclaredMethod("getLaunchedFromUid"); m.setAccessible(true); return ((Integer)m.invoke(this))==2000; }\n        catch(Exception e) { return false; }\n    }\n    private void receive(Intent i,boolean first) {\n        String state=i.getStringExtra("state"), request=i.getStringExtra("request"), text=i.getStringExtra("text");\n        if(text==null) text="";\n        if(!HermesContract.valid(state,request,text)) { if(first) finish(); return; }\n        if(i.hasExtra("enabled")) {\n            if(!"setup".equals(state)||!launchedByShell()) {\n                Toast.makeText(this,"ADB enable requires verified shell UID; use the remote toggle",Toast.LENGTH_LONG).show();\n            } else enable(i.getBooleanExtra("enabled",false));\n        }\n        if(!"setup".equals(state)&&!enabled(this)) { if(first) finish(); return; }\n        generation++; int current=generation;\n        timer.removeCallbacksAndMessages(null); stopSpeech();\n        LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(36),dp(28),dp(36),dp(28));\n        GradientDrawable bg=new GradientDrawable(); bg.setColor(0xEE11151D); bg.setCornerRadius(dp(24)); bg.setStroke(dp(1),0x667E92AF); panel.setBackground(bg);\n        TextView heading=label("Hey Hermes · "+state,28); panel.addView(heading);\n        TextView body=label("setup".equals(state)?PRIVACY:text,22); body.setPadding(0,dp(18),0,dp(18));\n        ScrollView scroll=new ScrollView(this); scroll.addView(body); panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));\n        if("setup".equals(state)) {\n            Button toggle=new Button(this); toggle.setText(enabled(this)?"TV integration: ON — turn off":"TV integration: OFF — turn on");\n            toggle.setOnClickListener(v->{ enable(!enabled(this)); toggle.setText(enabled(this)?"TV integration: ON — turn off":"TV integration: OFF — turn on"); });\n            panel.addView(toggle); toggle.requestFocus();\n        } else {\n            Button disconnect=new Button(this); disconnect.setText("Disconnect TV integration (laptop mic stays on)");\n            disconnect.setOnClickListener(v->{enable(false); finish();}); panel.addView(disconnect); disconnect.requestFocus();\n        }\n        Button dismiss=new Button(this); dismiss.setText("Dismiss / Back"); dismiss.setOnClickListener(v->finish()); panel.addView(dismiss);\n        FrameLayout root=new FrameLayout(this); root.setBackgroundColor(0x22000000);\n        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(760),dp(440),Gravity.CENTER); root.addView(panel,lp); setContentView(root);\n        long timeout=HermesContract.timeout(state); if(timeout>0) timer.postDelayed(this::finish,timeout);\n        if("reply".equals(state)&&i.getBooleanExtra("speak",false)&&!text.isEmpty()) {\n            final String spoken=text;\n            tts=new TextToSpeech(this,status->{\n                if(current!=generation||isFinishing()||status!=TextToSpeech.SUCCESS) return;\n                // Post because some engines complete initialization before the constructor returns.\n                timer.post(()->{ if(current==generation&&tts!=null&&!isFinishing()) {\n                    ready=true; tts.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());\n                    tts.speak(spoken,TextToSpeech.QUEUE_FLUSH,null,request);\n                }});\n            });\n        }\n    }\n    private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }\n    private TextView label(String s,int size) { TextView t=new TextView(this); t.setText(s); t.setTextColor(Color.WHITE); t.setTextSize(size); return t; }\n    private void stopSpeech() { ready=false; if(tts!=null) { tts.stop(); tts.shutdown(); tts=null; } }\n    @Override public void onBackPressed() { finish(); }\n    @Override protected void onDestroy() { generation++; timer.removeCallbacksAndMessages(null); stopSpeech(); super.onDestroy(); }\n}\n'
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.944s
+
+FAILED (failures=1, errors=2)

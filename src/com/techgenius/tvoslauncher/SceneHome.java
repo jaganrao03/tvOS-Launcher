@@ -1146,6 +1146,17 @@ final class SceneHome {
         tr.addView(musicButton(2, () -> MediaWatchService.transport("next")), mc);
         body.addView(tr, trlp);
 
+        // Tapping the now-playing block opens Music mode (black screen, Jellyfin audio). The rest of
+        // the panel still opens the control center.
+        Runnable openMusic = () -> {
+            try {
+                host.startActivity(new android.content.Intent(host, MusicModeActivity.class));
+            } catch (Exception ignored) {
+            }
+        };
+        title.setOnClickListener(v -> openMusic.run());
+        sub.setOnClickListener(v -> openMusic.run());
+        kicker.setOnClickListener(v -> openMusic.run());
         card.setOnClickListener(v -> host.showControlCenter());
         return card;
     }
