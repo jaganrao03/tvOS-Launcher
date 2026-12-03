@@ -397,30 +397,14 @@ final class SceneHome {
                 GradientDrawable ring = new GradientDrawable();
                 ring.setShape(GradientDrawable.OVAL);
                 ring.setColor(Color.TRANSPARENT);
-                ring.setStroke(dp(active ? 2.5f : 1), active ? Color.WHITE : 0x33FFFFFF);
+                ring.setStroke(dp(active ? 2 : 1), active ? Color.WHITE : 0x2EFFFFFF);
                 av.setBackground(ring);
-                // Inactive profiles recede, the signed-in one is unmistakable: full brightness,
-                // a brighter/thicker ring, a slight lift and its name written out beside it.
-                av.setAlpha(active ? 1f : 0.42f);
-                av.setScaleX(active ? 1.12f : 1f);
-                av.setScaleY(active ? 1.12f : 1f);
+                // Even row, no name tag, no size jump: the signed-in profile keeps full
+                // brightness and a clean 2 dp ring, the others sit back at 60%.
+                av.setAlpha(active ? 1f : 0.6f);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(d, d);
                 if (whoBar.getChildCount() > 0) lp.leftMargin = dp(10);
                 whoBar.addView(av, lp);
-                if (active) {
-                    TextView nameTag = new TextView(host);
-                    Ui.textSize(nameTag, 12f);
-                    nameTag.setTypeface(Ui.font(host, "semibold"));
-                    nameTag.setTextColor(0xFFF7F8FA);
-                    nameTag.setShadowLayer(dp(4), 0f, dp(1), 0xB3000000);
-                    nameTag.setSingleLine(true);
-                    nameTag.setText(I18n.profileName(host, p.name));
-                    LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    nlp.leftMargin = dp(8);
-                    nlp.gravity = Gravity.CENTER_VERTICAL;
-                    whoBar.addView(nameTag, nlp);
-                }
             }
             return;
         }
@@ -511,21 +495,26 @@ final class SceneHome {
         cardsRow.setClipChildren(false);
         cardsRow.setClipToPadding(false);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(210), Gravity.BOTTOM);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(186), Gravity.BOTTOM);
         lp.leftMargin = dp(24);
         lp.rightMargin = dp(24);
         lp.bottomMargin = dp(26);
         cardsLp = lp;
-        // tvOS 26 keeps artwork on the wallpaper; a single bottom gradient (not a box per
-        // card) carries the text contrast.
-        View shelfScrim = new View(host);
+        // One quiet panel behind the whole row: enough surface to read as a designed shelf,
+        // not three separate boxes. Cards themselves stay transparent.
+        View shelfPanel = new View(host);
         android.graphics.drawable.GradientDrawable sg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                new int[]{0xD905070C, 0x8C05070C, 0x0005070C});
-        shelfScrim.setBackground(sg);
+                new int[]{0x8005070C, 0x4305070C});
+        sg.setCornerRadius(dp(26));
+        sg.setStroke(Math.max(1, dp(1)), 0x2EFFFFFF);
+        shelfPanel.setBackground(sg);
         FrameLayout.LayoutParams slp3 = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(360), Gravity.BOTTOM);
-        overlay.addView(shelfScrim, slp3);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(186), Gravity.BOTTOM);
+        slp3.leftMargin = dp(24);
+        slp3.rightMargin = dp(24);
+        slp3.bottomMargin = dp(26);
+        overlay.addView(shelfPanel, slp3);
         overlay.addView(cardsRow, lp);
         reloadCards();
         host.handler.removeCallbacks(cardsPoll);
@@ -1098,7 +1087,7 @@ final class SceneHome {
     }
 
     private View buildAppTile(MainActivity.AppEntry e) {
-        return buildAppTile(e, 70, 12.0f);
+        return buildAppTile(e, 56, 11.2f);
     }
 
     private View buildAppTile(MainActivity.AppEntry e, int iconDp, float labelSp) {
@@ -1351,11 +1340,11 @@ final class SceneHome {
                 rowView = new LinearLayout(host);
                 rowView.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(152));
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(136));
                 rlp.bottomMargin = dp(8);
                 col.addView(rowView, rlp);
             }
-            View tile = buildAppTile(all.get(i), 78, 12.6f);
+            View tile = buildAppTile(all.get(i), 62, 11.6f);
             if (first == null) first = tile;
             tile.setPadding(dp(10), dp(14), dp(10), dp(12));
             LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0,
