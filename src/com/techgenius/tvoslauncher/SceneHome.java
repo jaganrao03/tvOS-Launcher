@@ -397,11 +397,11 @@ final class SceneHome {
                 GradientDrawable ring = new GradientDrawable();
                 ring.setShape(GradientDrawable.OVAL);
                 ring.setColor(Color.TRANSPARENT);
-                ring.setStroke(dp(active ? 2 : 1), active ? Color.WHITE : 0x2EFFFFFF);
+                if (active) ring.setStroke(dp(2), Color.WHITE);
                 av.setBackground(ring);
                 // Even row, no name tag, no size jump: the signed-in profile keeps full
                 // brightness and a clean 2 dp ring, the others sit back at 60%.
-                av.setAlpha(active ? 1f : 0.6f);
+                av.setAlpha(1f);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(d, d);
                 if (whoBar.getChildCount() > 0) lp.leftMargin = dp(10);
                 whoBar.addView(av, lp);
@@ -505,9 +505,9 @@ final class SceneHome {
         View shelfPanel = new View(host);
         android.graphics.drawable.GradientDrawable sg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                new int[]{0x8005070C, 0x4305070C});
+                new int[]{0x3D05070C, 0x1A05070C});
         sg.setCornerRadius(dp(26));
-        sg.setStroke(Math.max(1, dp(1)), 0x2EFFFFFF);
+        sg.setStroke(Math.max(1, dp(1)), 0x1FFFFFFF);
         shelfPanel.setBackground(sg);
         FrameLayout.LayoutParams slp3 = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(186), Gravity.BOTTOM);
@@ -549,14 +549,9 @@ final class SceneHome {
         cardWatch = list.isEmpty() ? buildResumeCard() : buildArtCard(list.get(0), 0);
         if (cardWatch == null) cardWatch = buildArtCard(null, 0);
         cardNow = null;
-        if (nowLive) {
-            cardMid = buildNowCard(np);
-            cardNow = cardMid;
-        } else if (list.size() > 1) {
-            cardMid = buildArtCard(list.get(1), 1);
-        } else {
-            cardMid = buildInputsCard();
-        }
+        // Three fixed panels: continue watching · weather + music · app drawer.
+        cardMid = buildWeatherMusicCard();
+        if (nowLive) cardNow = cardMid;
         View appsCard = buildAppsCard();
 
         int gap = dp(10);
@@ -586,10 +581,11 @@ final class SceneHome {
         card.setOutlineProvider(host.roundedOutline(new float[]{r}));
         card.setClipToOutline(true);
 
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF2C313C, 0xFF15171D});
-        bg.setCornerRadius(r);
-        card.setBackground(bg);
+        MainActivity.LiquidGlass cwGlass = new MainActivity.LiquidGlass(
+                r, 0x5C101419, host.glassSource, host.screenW, host.screenH, host.unit);
+        cwGlass.lens = dp(8);
+        cwGlass.rimStrength = 0.5f;
+        card.setBackground(cwGlass);
         if (d != null && d.thumb != null) {
             ImageView art = new ImageView(host);
             art.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -1052,12 +1048,170 @@ final class SceneHome {
         return card;
     }
 
+    /** Middle panel: weather on top, music transport underneath. */
+    private View buildWeatherMusicCard() {
+        MediaWatchService.Now np = MediaWatchService.nowPlaying();
+        boolean live = np != null && np.live();
+        boolean playing = live && np.playing;
+
+        FrameLayout card = new FrameLayout(host);
+        card.setFocusable(true);
+        card.setClickable(true);
+        card.setElevation(dp(6));
+        float r = dp(20);
+        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
+                r, 0x5C101419, host.glassSource, host.screenW, host.screenH, host.unit);
+        glass.lens = dp(8);
+        glass.rimStrength = 0.5f;
+        card.setBackground(glass);
+        card.setOutlineProvider(host.roundedOutline(new float[]{r}));
+        card.setClipToOutline(true);
+
+        LinearLayout body = new LinearLayout(host);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(18), dp(14), dp(18), dp(14));
+        card.addView(body, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final WeatherView wv = new WeatherView(host, false, host.unit);
+        body.addView(wv, new LinearLayout.LayoutParams(dp(250), dp(52)));
+        if (Weather.enabled(host)) {
+            wv.setData(Weather.cached(host));
+            // the cache is often filled a moment after the first frame
+            host.handler.postDelayed(() -> {
+                Weather.Data d = Weather.cached(host);
+                if (d != null && wv.isAttachedToWindow()) wv.setData(d);
+            }, 2500);
+        }
+
+        body.addView(new View(host), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        TextView kicker = new TextView(host);
+        Ui.textSize(kicker, 8.5f);
+        kicker.setTypeface(Ui.font(host, "semibold"));
+        kicker.setTextColor(0xC0FFFFFF);
+        kicker.setSingleLine(true);
+        kicker.setText("MUSIC");
+        body.addView(kicker);
+
+        TextView title = new TextView(host);
+        Ui.textSize(title, 14f);
+        title.setTypeface(Ui.font(host, "semibold"));
+        title.setTextColor(0xFFF7F8FA);
+        title.setSingleLine(true);
+        title.setText(live ? np.title : "Nothing playing");
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(3);
+        body.addView(title, tlp);
+
+        TextView sub = new TextView(host);
+        Ui.textSize(sub, 10f);
+        sub.setTextColor(0xB8F4F4F6);
+        sub.setSingleLine(true);
+        sub.setText(live && np.sub != null ? np.sub : "Play something and it appears here");
+        body.addView(sub);
+
+        LinearLayout tr = new LinearLayout(host);
+        tr.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        trlp.topMargin = dp(9);
+        tr.addView(musicButton(0, () -> MediaWatchService.transport("prev")),
+                new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout.LayoutParams mb = new LinearLayout.LayoutParams(dp(38), dp(38));
+        mb.leftMargin = dp(8);
+        tr.addView(musicButton(playing ? 3 : 1, () -> MediaWatchService.transport("toggle")), mb);
+        LinearLayout.LayoutParams mc = new LinearLayout.LayoutParams(dp(38), dp(38));
+        mc.leftMargin = dp(8);
+        tr.addView(musicButton(2, () -> MediaWatchService.transport("next")), mc);
+        body.addView(tr, trlp);
+
+        card.setOnClickListener(v -> host.showControlCenter());
+        return card;
+    }
+
+    /** Round transport button. */
+    private View musicButton(int kind, Runnable action) {
+        FrameLayout b = new FrameLayout(host);
+        b.setFocusable(true);
+        b.setClickable(true);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(0x26FFFFFF);
+        b.setBackground(bg);
+        b.addView(new TpIcon(host, kind), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        b.setOnClickListener(v -> action.run());
+        b.setOnFocusChangeListener((v, has) -> {
+            v.animate().scaleX(has ? 1.14f : 1f).scaleY(has ? 1.14f : 1f)
+                    .setDuration(110).setInterpolator(MainActivity.LIFT).start();
+            if (v.getBackground() != null) v.getBackground().setAlpha(has ? 255 : 100);
+        });
+        return b;
+    }
+
+    /** Transport glyph drawn in code so it never depends on an emoji font. */
+    private static final class TpIcon extends View {
+        private final int kind;
+
+        TpIcon(Context c, int kind) {
+            super(c);
+            this.kind = kind;
+        }
+
+        @Override
+        protected void onDraw(Canvas cv) {
+            float w = getWidth(), h = getHeight();
+            float s = Math.min(w, h) * 0.30f;
+            float cx = w / 2f, cy = h / 2f;
+            float th = s * 1.05f;
+            float rw = s * 0.30f;
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(0xFFF2F4F8);
+            android.graphics.Path t = new android.graphics.Path();
+            if (kind == 1) {
+                t.moveTo(cx - s * 0.42f, cy - th);
+                t.lineTo(cx - s * 0.42f, cy + th);
+                t.lineTo(cx + s * 0.82f, cy);
+                t.close();
+                cv.drawPath(t, p);
+            } else if (kind == 3) {
+                float half = s * 0.24f;
+                cv.drawRect(cx - s * 0.58f - half, cy - th, cx - s * 0.58f + half, cy + th, p);
+                cv.drawRect(cx + s * 0.58f - half, cy - th, cx + s * 0.58f + half, cy + th, p);
+            } else if (kind == 0) {
+                t.moveTo(cx + s * 0.52f, cy - th);
+                t.lineTo(cx + s * 0.52f, cy + th);
+                t.lineTo(cx - s * 0.48f, cy);
+                t.close();
+                cv.drawPath(t, p);
+                cv.drawRect(cx - s * 0.86f, cy - th, cx - s * 0.86f + rw, cy + th, p);
+            } else {
+                t.moveTo(cx - s * 0.52f, cy - th);
+                t.lineTo(cx - s * 0.52f, cy + th);
+                t.lineTo(cx + s * 0.48f, cy);
+                t.close();
+                cv.drawPath(t, p);
+                cv.drawRect(cx + s * 0.86f - rw, cy - th, cx + s * 0.86f, cy + th, p);
+            }
+        }
+    }
+
     /** Glass panel with a 2x3 grid of the first six launcher apps. */
     private View buildAppsCard() {
         FrameLayout card = new FrameLayout(host);
         card.setFocusable(false);
         card.setClipChildren(false);
-        card.setBackground(null);
+        float ar = dp(20);
+        MainActivity.LiquidGlass aglass = new MainActivity.LiquidGlass(
+                ar, 0x5C101419, host.glassSource, host.screenW, host.screenH, host.unit);
+        aglass.lens = dp(8);
+        aglass.rimStrength = 0.5f;
+        card.setBackground(aglass);
+        card.setOutlineProvider(host.roundedOutline(new float[]{ar}));
+        card.setClipToOutline(true);
 
         LinearLayout col = new LinearLayout(host);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -1087,7 +1241,7 @@ final class SceneHome {
     }
 
     private View buildAppTile(MainActivity.AppEntry e) {
-        return buildAppTile(e, 56, 11.2f);
+        return buildAppTile(e, 48, 10.6f);
     }
 
     private View buildAppTile(MainActivity.AppEntry e, int iconDp, float labelSp) {
@@ -1340,11 +1494,11 @@ final class SceneHome {
                 rowView = new LinearLayout(host);
                 rowView.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(136));
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(122));
                 rlp.bottomMargin = dp(8);
                 col.addView(rowView, rlp);
             }
-            View tile = buildAppTile(all.get(i), 62, 11.6f);
+            View tile = buildAppTile(all.get(i), 54, 11.0f);
             if (first == null) first = tile;
             tile.setPadding(dp(10), dp(14), dp(10), dp(12));
             LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0,
