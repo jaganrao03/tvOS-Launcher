@@ -159,10 +159,11 @@ final class JellyfinClient {
     void tracks(final Cb<List<Track>> cb) {
         run(() -> {
             try {
+                // The api_key query parameter is rejected for /Items on Jellyfin 12.x; the token has
+                // to ride in the Authorization header. The stream endpoint still accepts api_key.
                 String path = "/Items?Recursive=true&IncludeItemTypes=Audio&SortBy=SortName"
-                        + "&Fields=RunTimeTicks,Album,Artists&Limit=2000&userId=" + enc(userId)
-                        + "&api_key=" + enc(token);
-                JSONObject o = new JSONObject(raw("GET", path, null, false));
+                        + "&Fields=RunTimeTicks,Album,Artists&Limit=2000&userId=" + enc(userId);
+                JSONObject o = new JSONObject(raw("GET", path, null, true));
                 JSONArray items = o.optJSONArray("Items");
                 List<Track> out = new ArrayList<>();
                 if (items != null) {
