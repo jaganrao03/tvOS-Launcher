@@ -1610,28 +1610,6 @@ public final class Scenes {
             edClockPaint.setLetterSpacing(cardsHome ? -0.025f : -0.02f);
 
             if (cardsHome) {
-                RectF plate = new RectF(w / 2f - 159f * m.u, 59.5f * m.u,
-                        w / 2f + 159f * m.u, 219f * m.u);
-                float radius = 23f * m.u;
-                if (ls.glassShader != null && ls.glassBaked != null) {
-                    shaderMatrix.setScale((float) w / ls.glassBaked.getWidth(),
-                            (float) h / ls.glassBaked.getHeight());
-                    ls.glassShader.setLocalMatrix(shaderMatrix);
-                    edScrimPaint.setShader(ls.glassShader);
-                    canvas.drawRoundRect(plate, radius, radius, edScrimPaint);
-                }
-                int veil = Math.max(50, Math.min(174, Math.round(50 + (clockLum * 255 - 65) * 1.05f)));
-                edScrimPaint.setShader(new LinearGradient(0, plate.top, 0, plate.bottom,
-                        new int[]{Color.argb(veil, 18, 24, 47), Color.argb(veil + 24, 28, 30, 47)},
-                        null, Shader.TileMode.CLAMP));
-                canvas.drawRoundRect(plate, radius, radius, edScrimPaint);
-                edScrimPaint.setShader(new LinearGradient(0, plate.top, 0, plate.bottom,
-                        new int[]{0x7BEFF8FF, 0x2DEBF2FF, 0x14EBF2FF}, null, Shader.TileMode.CLAMP));
-                edScrimPaint.setStrokeWidth(m.u);
-                edScrimPaint.setStyle(Paint.Style.STROKE);
-                canvas.drawRoundRect(plate, radius, radius, edScrimPaint);
-                edScrimPaint.setStyle(Paint.Style.FILL);
-                edScrimPaint.setShader(null);
                 edGreetPaint.setTypeface(Ui.font(ctx, "medium"));
                 edGreetPaint.setTextSize(14f * m.u);
                 edGreetPaint.setLetterSpacing(0.01f);
@@ -1657,8 +1635,22 @@ public final class Scenes {
             edClockPaint.setStyle(Paint.Style.FILL);
             edClockPaint.setColor(Color.WHITE);
             edClockPaint.setAlpha(220);
-            if (cardsHome) {
-                // Frosted highlights in the glyphs; reserve a bright base for couch-distance legibility.
+            if (cardsHome && ls.bg != null) {
+                // Liquid-glass digits: the glyphs are filled with the wallpaper itself, lifted
+                // slightly so they read as light passing through glass rather than a sticker.
+                edClockPaint.setAlpha(255);
+                shaderMatrix.reset();
+                shaderMatrix.setScale((float) w / ls.bg.getWidth(), (float) h / ls.bg.getHeight());
+                BitmapShader wallGlass = new BitmapShader(ls.bg, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                wallGlass.setLocalMatrix(shaderMatrix);
+                edClockPaint.setShader(wallGlass);
+                ColorMatrix lift = new ColorMatrix(new float[]{
+                        1.12f, 0, 0, 0, 34f,
+                        0, 1.12f, 0, 0, 36f,
+                        0, 0, 1.14f, 0, 40f,
+                        0, 0, 0, 1f, 0});
+                edClockPaint.setColorFilter(new ColorMatrixColorFilter(lift));
+            } else if (cardsHome) {
                 edClockPaint.setAlpha(255);
                 edClockPaint.setShader(new LinearGradient(0, clockBaseline + edClockInk.top,
                         0, clockBaseline + edClockInk.bottom,
@@ -1674,12 +1666,29 @@ public final class Scenes {
                 edClockPaint.setShader(null);
                 edClockPaint.setColor(Color.argb(135, 230, 240, 255));
             }
-            if (!cardsHome) edClockPaint.setShadowLayer(7f * m.u, 0f, 3f * m.u, 0x82000000);
+            if (cardsHome) edClockPaint.setShadowLayer(14f * m.u, 0f, 2f * m.u, 0x4D000000);
+            else edClockPaint.setShadowLayer(7f * m.u, 0f, 3f * m.u, 0x82000000);
             canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
             edClockPaint.clearShadowLayer();
             edClockPaint.setShader(null);
+            edClockPaint.setColorFilter(null);
             edClockPaint.setAlpha(255);
             float glassTop = clockBaseline + edClockPaint.ascent();
+            if (cardsHome) {
+                // Specular sheen across the top of the glyphs, then a thin lit edge.
+                edClockPaint.setShader(new LinearGradient(0, glassTop, 0, clockBaseline + edClockInk.bottom,
+                        new int[]{Color.argb(120, 255, 255, 255), Color.argb(24, 255, 255, 255), Color.argb(0, 255, 255, 255)},
+                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
+                edClockPaint.setStyle(Paint.Style.STROKE);
+                edClockPaint.setStrokeWidth(Math.max(1f, 0.6f * m.u));
+                edClockPaint.setShader(new LinearGradient(0, glassTop, 0, clockBaseline,
+                        new int[]{Color.argb(150, 255, 255, 255), Color.argb(30, 255, 255, 255)},
+                        null, Shader.TileMode.CLAMP));
+                canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
+                edClockPaint.setStyle(Paint.Style.FILL);
+                edClockPaint.setShader(null);
+            }
             if (!cardsHome) {
             // A restrained frost/specular wash: the centre stays clear and tinted.
             edClockPaint.setShader(new LinearGradient(clockX, glassTop,
