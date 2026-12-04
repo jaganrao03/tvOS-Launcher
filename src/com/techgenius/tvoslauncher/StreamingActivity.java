@@ -97,7 +97,7 @@ public class StreamingActivity extends Activity {
     private final List<Svc> services = new ArrayList<>();
     private String tmdbKey = "";
     private String lang = "en-US";
-    private String nuvioPrefix = "stremio:///detail/";
+    private String nuvioPrefix = "";
     private JellyfinClient jf;
 
     private ImageView backdrop;
@@ -606,7 +606,7 @@ public class StreamingActivity extends Activity {
                 }
                 try {
                     Intent i = new Intent(Intent.ACTION_VIEW,
-                            Uri.parse(nuvioPrefix + ("movie".equals(it.kind) ? "movie" : "series") + "/" + id));
+                            Uri.parse("nuvio://meta?type=" + ("movie".equals(it.kind) ? "movie" : "series") + "&id=" + id));
                     i.setPackage("com.nuvio.tv");
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(i);
