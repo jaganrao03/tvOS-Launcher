@@ -156,7 +156,6 @@ final class SceneHome {
         buildTopBar();
         if (cards) {
             buildCardsRow();
-            buildStreamingStrip();
         } else {
             buildKeepWatchingShelf();
             buildBottomDock();
@@ -522,72 +521,34 @@ final class SceneHome {
         host.handler.postDelayed(cardsPoll, 4000);
     }
 
-    /**
-     * Streaming-service strip: one quiet row of service pills in the free band between the clock and
-     * the cards. Additive: no existing view is moved or resized. Pressing a pill opens the Streaming
-     * page on that service. Focus reaches it by geometry (Up from the cards).
-     */
-    private void buildStreamingStrip() {
-        final List<StreamingActivity.Svc> svcs = StreamingActivity.loadServices(host);
-        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(host);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.setClipChildren(false);
-        hs.setClipToPadding(false);
-        LinearLayout row = new LinearLayout(host);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setClipChildren(false);
-        row.setPadding(dp(4), dp(4), dp(4), dp(4));
-        TextView lab = new TextView(host);
-        Ui.textSize(lab, 11.5f);
-        lab.setTypeface(Ui.font(host, "semibold"));
-        lab.setTextColor(0xC7F4F4F6);
-        lab.setShadowLayer(dp(6), 0, dp(1), 0x80000000);
-        lab.setText("Streaming");
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        llp.rightMargin = dp(14);
-        row.addView(lab, llp);
-        for (int i = 0; i < svcs.size(); i++) {
-            final int idx = i;
-            final StreamingActivity.Svc sv = svcs.get(i);
-            final TextView chip = new TextView(host);
-            Ui.textSize(chip, 11.5f);
-            chip.setTypeface(Ui.font(host, "semibold"));
-            chip.setGravity(Gravity.CENTER);
-            chip.setSingleLine(true);
-            chip.setPadding(dp(14), dp(7), dp(14), dp(7));
-            chip.setFocusable(true);
-            chip.setClickable(true);
-            chip.setText(sv.name);
-            final GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(18));
-            bg.setColor(0x66101218);
-            bg.setStroke(Math.max(1, dp(1)), 0x2AFFFFFF);
-            chip.setBackground(bg);
-            chip.setTextColor(0xE6F4F4F6);
-            chip.setOnFocusChangeListener((v, has) -> {
-                bg.setColor(has ? 0xF2FFFFFF : 0x66101218);
-                chip.setTextColor(has ? 0xFF111114 : 0xE6F4F4F6);
-                v.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f).setDuration(95).start();
-            });
-            chip.setOnClickListener(v -> {
-                Intent it = new Intent(host, StreamingActivity.class);
-                it.putExtra("svc", idx);
-                host.startActivity(it);
-            });
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            clp.rightMargin = dp(8);
-            row.addView(chip, clp);
-        }
-        hs.addView(row);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(40), Gravity.TOP | Gravity.START);
-        lp.leftMargin = dp(24);
-        lp.rightMargin = dp(24);
-        lp.topMargin = dp(284);
-        overlay.addView(hs, lp);
+    /** Streaming-service chip used inside the middle panel; opens the Streaming page on that service. */
+    private TextView serviceChip(final StreamingActivity.Svc sv, final int idx) {
+        final TextView chip = new TextView(host);
+        Ui.textSize(chip, 8.5f);
+        chip.setTypeface(Ui.font(host, "semibold"));
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setPadding(dp(1), dp(3), dp(1), dp(3));
+        chip.setFocusable(true);
+        chip.setClickable(true);
+        chip.setText(sv.name);
+        final GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(14));
+        bg.setColor(0x33FFFFFF);
+        chip.setBackground(bg);
+        chip.setTextColor(0xE6F4F4F6);
+        chip.setOnFocusChangeListener((v, has) -> {
+            bg.setColor(has ? 0xF2FFFFFF : 0x33FFFFFF);
+            chip.setTextColor(has ? 0xFF111114 : 0xE6F4F4F6);
+            v.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f).setDuration(95).start();
+        });
+        chip.setOnClickListener(v -> {
+            Intent it = new Intent(host, StreamingActivity.class);
+            it.putExtra("svc", idx);
+            host.startActivity(it);
+        });
+        return chip;
     }
 
     private void reloadCards() {
@@ -1219,7 +1180,36 @@ final class SceneHome {
         // centre the weather instead. The card is rebuilt when playback starts (see populateCards).
         if (!live) {
             for (int i = 1; i < body.getChildCount(); i++) body.getChildAt(i).setVisibility(View.GONE);
-            body.setGravity(Gravity.CENTER_VERTICAL);
+            TextView lab = new TextView(host);
+            Ui.textSize(lab, 8.5f);
+            lab.setTypeface(Ui.font(host, "semibold"));
+            lab.setTextColor(0xC0FFFFFF);
+            lab.setText("STREAMING");
+            LinearLayout.LayoutParams labp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            labp.topMargin = dp(8);
+            body.addView(lab, labp);
+            List<StreamingActivity.Svc> svcs = StreamingActivity.loadServices(host);
+            final int perRow = 4;
+            for (int i = 0; i < svcs.size(); i += perRow) {
+                LinearLayout line = new LinearLayout(host);
+                line.setOrientation(LinearLayout.HORIZONTAL);
+                for (int k = 0; k < perRow; k++) {
+                    int idx = i + k;
+                    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0,
+                            ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    if (k > 0) cp.leftMargin = dp(6);
+                    if (idx < svcs.size()) {
+                        line.addView(serviceChip(svcs.get(idx), idx), cp);
+                    } else {
+                        line.addView(new View(host), cp);
+                    }
+                }
+                LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp2.topMargin = dp(6);
+                body.addView(line, lp2);
+            }
         }
 
         // Tapping the now-playing block opens Music mode (black screen, Jellyfin audio). The rest of
