@@ -156,6 +156,7 @@ final class SceneHome {
         buildTopBar();
         if (cards) {
             buildCardsRow();
+            buildStreamingStrip();
         } else {
             buildKeepWatchingShelf();
             buildBottomDock();
@@ -519,6 +520,74 @@ final class SceneHome {
         reloadCards();
         host.handler.removeCallbacks(cardsPoll);
         host.handler.postDelayed(cardsPoll, 4000);
+    }
+
+    /**
+     * Streaming-service strip: one quiet row of service pills in the free band between the clock and
+     * the cards. Additive: no existing view is moved or resized. Pressing a pill opens the Streaming
+     * page on that service. Focus reaches it by geometry (Up from the cards).
+     */
+    private void buildStreamingStrip() {
+        final List<StreamingActivity.Svc> svcs = StreamingActivity.loadServices(host);
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(host);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setClipChildren(false);
+        hs.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(host);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setClipChildren(false);
+        row.setPadding(dp(4), dp(4), dp(4), dp(4));
+        TextView lab = new TextView(host);
+        Ui.textSize(lab, 11.5f);
+        lab.setTypeface(Ui.font(host, "semibold"));
+        lab.setTextColor(0xC7F4F4F6);
+        lab.setShadowLayer(dp(6), 0, dp(1), 0x80000000);
+        lab.setText("Streaming");
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llp.rightMargin = dp(14);
+        row.addView(lab, llp);
+        for (int i = 0; i < svcs.size(); i++) {
+            final int idx = i;
+            final StreamingActivity.Svc sv = svcs.get(i);
+            final TextView chip = new TextView(host);
+            Ui.textSize(chip, 11.5f);
+            chip.setTypeface(Ui.font(host, "semibold"));
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setPadding(dp(14), dp(7), dp(14), dp(7));
+            chip.setFocusable(true);
+            chip.setClickable(true);
+            chip.setText(sv.name);
+            final GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(18));
+            bg.setColor(0x66101218);
+            bg.setStroke(Math.max(1, dp(1)), 0x2AFFFFFF);
+            chip.setBackground(bg);
+            chip.setTextColor(0xE6F4F4F6);
+            chip.setOnFocusChangeListener((v, has) -> {
+                bg.setColor(has ? 0xF2FFFFFF : 0x66101218);
+                chip.setTextColor(has ? 0xFF111114 : 0xE6F4F4F6);
+                v.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f).setDuration(95).start();
+            });
+            chip.setOnClickListener(v -> {
+                Intent it = new Intent(host, StreamingActivity.class);
+                it.putExtra("svc", idx);
+                host.startActivity(it);
+            });
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.rightMargin = dp(8);
+            row.addView(chip, clp);
+        }
+        hs.addView(row);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40), Gravity.TOP | Gravity.START);
+        lp.leftMargin = dp(24);
+        lp.rightMargin = dp(24);
+        lp.topMargin = dp(284);
+        overlay.addView(hs, lp);
     }
 
     private void reloadCards() {

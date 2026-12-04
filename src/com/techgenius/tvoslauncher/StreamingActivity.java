@@ -1,6 +1,7 @@
 package com.techgenius.tvoslauncher;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -127,8 +128,9 @@ public class StreamingActivity extends Activity {
         buildUi();
         Log.i("TVOSSTREAM", "services=" + services.size() + " key=" + (!tmdbKey.isEmpty()) + " jf=" + jf.signedIn());
         if (rail.getChildCount() > 0) {
-            rail.post(() -> rail.getChildAt(0).requestFocus());
-            loadService(services.get(0));
+            int start = Math.max(0, Math.min(rail.getChildCount() - 1, getIntent().getIntExtra("svc", 0)));
+            rail.post(() -> rail.getChildAt(start).requestFocus());
+            loadService(services.get(start));
         }
     }
 
@@ -141,47 +143,59 @@ public class StreamingActivity extends Activity {
     // ------------------------------------------------------------------ config
 
     private void loadConfig() {
-        String json = null;
-        try {
-            File dir = getExternalFilesDir(null);
-            File f = new File(dir, "streaming.json");
-            if (f.isFile()) {
-                FileInputStream in = new FileInputStream(f);
-                json = new String(readAll(in), "UTF-8");
-                in.close();
-            }
-        } catch (Exception ignored) {
+        JSONObject o = readConfig(this);
+        if (o != null) {
+            tmdbKey = o.optString("tmdb_key", "").trim();
+            lang = o.optString("language", "en-US");
         }
-        String region = "US";
+        services.addAll(loadServices(this));
+    }
+
+    private static JSONObject readConfig(Context c) {
         try {
-            if (json != null) {
-                JSONObject o = new JSONObject(json);
-                tmdbKey = o.optString("tmdb_key", "").trim();
+            File f = new File(c.getExternalFilesDir(null), "streaming.json");
+            if (!f.isFile()) return null;
+            FileInputStream in = new FileInputStream(f);
+            String json = new String(readAll(in), "UTF-8");
+            in.close();
+            return new JSONObject(json);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Service list shared by the Streaming page and the home-screen strip (config or defaults, Jellyfin last). */
+    static List<Svc> loadServices(Context c) {
+        List<Svc> out = new ArrayList<>();
+        String region = "US";
+        JSONObject o = readConfig(c);
+        try {
+            if (o != null) {
                 region = o.optString("region", "US");
-                lang = o.optString("language", "en-US");
-                nuvioPrefix = o.optString("nuvio_detail_prefix", nuvioPrefix);
                 JSONArray a = o.optJSONArray("services");
                 if (a != null) {
                     for (int i = 0; i < a.length(); i++) {
                         JSONObject s = a.getJSONObject(i);
-                        services.add(new Svc(s.getString("name"), s.getInt("provider"),
+                        out.add(new Svc(s.getString("name"), s.getInt("provider"),
                                 s.optString("region", region), Color.parseColor(s.optString("color", "#444444"))));
                     }
                 }
             }
         } catch (Exception ignored) {
+            out.clear();
         }
-        if (services.isEmpty()) {
-            services.add(new Svc("Netflix", 8, region, 0xFFE50914));
-            services.add(new Svc("Prime Video", 9, region, 0xFF00A8E1));
-            services.add(new Svc("Apple TV+", 350, region, 0xFFB0B0B8));
-            services.add(new Svc("Disney+", 337, region, 0xFF1B6BFF));
-            services.add(new Svc("Max", 1899, region, 0xFF7A3CFF));
-            services.add(new Svc("Hulu", 15, region, 0xFF1CE783));
-            services.add(new Svc("Peacock", 386, region, 0xFFF5C518));
-            services.add(new Svc("Crunchyroll", 283, region, 0xFFF47521));
+        if (out.isEmpty()) {
+            out.add(new Svc("Netflix", 8, region, 0xFFE50914));
+            out.add(new Svc("Prime Video", 9, region, 0xFF00A8E1));
+            out.add(new Svc("Apple TV+", 350, region, 0xFFB0B0B8));
+            out.add(new Svc("Disney+", 337, region, 0xFF1B6BFF));
+            out.add(new Svc("Max", 1899, region, 0xFF7A3CFF));
+            out.add(new Svc("Hulu", 15, region, 0xFF1CE783));
+            out.add(new Svc("Peacock", 386, region, 0xFFF5C518));
+            out.add(new Svc("Crunchyroll", 283, region, 0xFFF47521));
         }
-        services.add(new Svc("Jellyfin", -1, region, 0xFF00A4DC));
+        out.add(new Svc("Jellyfin", -1, region, 0xFF00A4DC));
+        return out;
     }
 
     // ------------------------------------------------------------------ UI
