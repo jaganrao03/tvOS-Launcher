@@ -19,6 +19,7 @@ final class WeatherView extends View {
     static final float COMPACT_W = 214, COMPACT_H = 52, FULL_W = 380, FULL_H = 456;
 
     final boolean full;
+    private final boolean homeCard;
     final float u;
     Weather.Data data;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
@@ -27,7 +28,12 @@ final class WeatherView extends View {
     private final RectF r = new RectF();
 
     WeatherView(Context c, boolean full, float unit) {
+        this(c, full, unit, false);
+    }
+
+    WeatherView(Context c, boolean full, float unit, boolean homeCard) {
         super(c);
+        this.homeCard = homeCard;
         this.full = full;
         this.u = unit;
         regular = Ui.font(c, "regular");
@@ -44,10 +50,13 @@ final class WeatherView extends View {
     protected void onDraw(Canvas c) {
         Context ctx = getContext();
         if (data == null) {
-            text(c, I18n.s(ctx, "Getting the weather\u2026", "Hava durumu alınıyor\u2026"), getWidth() / 2f, getHeight() / 2f + 5 * u, 13, medium, 0.7f, Paint.Align.CENTER);
+            String state = homeCard && !Weather.enabled(ctx) ? I18n.s(ctx, "Weather is off", "Hava durumu kapalı")
+                    : I18n.s(ctx, "Getting the weather…", "Hava durumu alınıyor…");
+            text(c, state, getWidth() / 2f, getHeight() / 2f + 5 * u, homeCard ? 10 : 13, medium, 0.7f, Paint.Align.CENTER);
             return;
         }
         if (full) drawFull(c);
+        else if (homeCard) drawHomeCard(c);
         else drawCompact(c);
     }
 
@@ -63,6 +72,24 @@ final class WeatherView extends View {
         text(c, Weather.describe(ctx, d.code, d.day), cx, h / 2f - 2 * u, 11.5f, semibold, 1f, Paint.Align.LEFT);
         text(c, (d.place.isEmpty() ? "" : d.place + "  ") + I18n.s(ctx, "H:", "Y:") + d.max + "\u00b0 " + I18n.s(ctx, "L:", "D:") + d.min + "\u00b0",
                 cx, h / 2f + 12 * u, 11.5f, medium, 0.7f, Paint.Align.LEFT);
+    }
+
+    private void drawHomeCard(Canvas c) {
+        Context ctx = getContext();
+        float mid = getHeight() / 2f;
+        icon(c, data.code, data.day, 10 * u, mid - 10 * u, 20 * u);
+        float x = 38 * u;
+        float width = Math.max(1f, getWidth() - x - 7 * u);
+        p.setTypeface(medium);
+        p.setTextSize(10 * u);
+        String place = android.text.TextUtils.ellipsize(data.place, new android.text.TextPaint(p), width,
+                android.text.TextUtils.TruncateAt.END).toString();
+        text(c, place, x, mid - 5 * u, 10, medium, .75f, Paint.Align.LEFT);
+        p.setTypeface(semibold);
+        p.setTextSize(13 * u);
+        String summary = android.text.TextUtils.ellipsize(data.temp + "° · " + Weather.describe(ctx, data.code, data.day),
+                new android.text.TextPaint(p), width, android.text.TextUtils.TruncateAt.END).toString();
+        text(c, summary, x, mid + 13 * u, 13, semibold, 1f, Paint.Align.LEFT);
     }
 
     private void drawFull(Canvas c) {

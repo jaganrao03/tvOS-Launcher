@@ -307,6 +307,28 @@ final class Glyphs {
                 c.drawArc(r, 0, 180, false, p);
                 c.drawLine(m, s * 0.72f, m, s * 0.88f, p);
                 break;
+            case "play":
+                p.setStyle(Paint.Style.FILL);
+                path.moveTo(s * .30f, s * .16f);
+                path.lineTo(s * .83f, s * .50f);
+                path.lineTo(s * .30f, s * .84f);
+                path.close();
+                c.drawPath(path, p);
+                break;
+            case "cast":
+                path.moveTo(s * .12f, s * .40f);
+                path.lineTo(s * .12f, s * .22f);
+                path.lineTo(s * .88f, s * .22f);
+                path.lineTo(s * .88f, s * .78f);
+                path.lineTo(s * .53f, s * .78f);
+                c.drawPath(path, p);
+                for (float radius : new float[]{s * .15f, s * .29f}) {
+                    r.set(s * .12f - radius, s * .78f - radius, s * .12f + radius, s * .78f + radius);
+                    c.drawArc(r, 270f, 90f, false, p);
+                }
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(s * .12f, s * .78f, s * .05f, p);
+                break;
             case "present":  // Presentation: screen with a play triangle
                 r.set(s * 0.1f, s * 0.2f, s * 0.9f, s * 0.74f);
                 c.drawRoundRect(r, s * 0.08f, s * 0.08f, p);

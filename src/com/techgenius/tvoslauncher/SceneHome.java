@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -22,11 +23,13 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.util.LruCache;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -39,6 +42,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * Couch-TV "Night scenes" Home Screen layout and interactions:
@@ -82,8 +88,6 @@ final class SceneHome {
     boolean cards;
     LinearLayout cardsRow;
     View cardWatch, cardMid;
-    LinearLayout inputsBtn;
-    FrameLayout.LayoutParams cardsLp;
     final List<View> cardAppTiles = new ArrayList<>();
     final List<WatchCardData> cardItems = new ArrayList<>();
     View cardsLastFocus;
@@ -169,7 +173,12 @@ final class SceneHome {
         if (weatherBtn != null) weatherBtn.invalidate();
         if (moonBtn != null) moonBtn.invalidate();
         if (dockBox != null) dockBox.invalidate();
-        if (cardsRow != null) cardsRow.invalidate();
+        if (cardsRow != null) {
+            cardsRow.invalidate();
+            for (View card : new View[]{cardWatch, cardMid, cardNow, cardsDock}) {
+                if (card != null) card.invalidate();
+            }
+        }
         for (View c : shelfCards) c.invalidate();
     }
 
@@ -185,7 +194,7 @@ final class SceneHome {
         topRightRow.setGravity(Gravity.CENTER_VERTICAL);
         topRightRow.setClipChildren(false);
         topRightRow.setClipToPadding(false);
-        int grow = dp(6);
+        int grow = cards ? 0 : dp(6);
         topRightRow.setPadding(grow, grow, grow, grow);
 
         // Top-right Profile Switcher Pill (next to Control Panel button; hidden if only 1 person)
@@ -240,8 +249,8 @@ final class SceneHome {
             FrameLayout.LayoutParams wlpCards = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START);
-            wlpCards.leftMargin = dp(24);
-            wlpCards.topMargin = dp(24);
+            wlpCards.leftMargin = dp(44);
+            wlpCards.topMargin = dp(27);
             overlay.addView(whoBar, wlpCards);
         } else {
             topRightRow.addView(whoBar, wlp);
@@ -249,7 +258,7 @@ final class SceneHome {
         refreshWhoBar();
 
         // Top-right Weather Shortcut Button (icon only; opens 5-day forecast UI like Classic Home)
-        int mSize = dp(42);
+        int mSize = dp(cards ? 29 : 42);
         weatherBtn = new LinearLayout(host);
         weatherBtn.setOrientation(LinearLayout.HORIZONTAL);
         weatherBtn.setGravity(Gravity.CENTER);
@@ -273,7 +282,7 @@ final class SceneHome {
 
         weatherBtn.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? weatherFocusRing : null);
-            v.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f)
+            v.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f)
                     .setDuration(115).setInterpolator(MainActivity.LIFT).start();
         });
         weatherBtn.setOnClickListener(v -> host.showWeather());
@@ -288,34 +297,20 @@ final class SceneHome {
         refreshWeatherBtn();
 
         if (cards) {
-            // Inputs shortcut (tvOS puts Inputs next to the status cluster).
-            inputsBtn = new LinearLayout(host);
-            inputsBtn.setOrientation(LinearLayout.HORIZONTAL);
-            inputsBtn.setGravity(Gravity.CENTER);
-            MainActivity.LiquidGlass inGlass = new MainActivity.LiquidGlass(
-                    mSize / 2f, 0x7A12141A, host.glassSource, host.screenW, host.screenH, host.unit);
-            inGlass.lens = dp(5);
-            inGlass.rimStrength = 0.45f;
-            inputsBtn.setBackground(inGlass);
-            inputsBtn.setFocusable(true);
-            inputsBtn.setClickable(true);
-            ImageView inIcon = new ImageView(host);
-            inIcon.setImageBitmap(Glyphs.get("input", dp(19), 0xFFF4F4F6));
-            inputsBtn.addView(inIcon, new LinearLayout.LayoutParams(dp(19), dp(19)));
-            GradientDrawable inRing = new GradientDrawable();
-            inRing.setCornerRadius(mSize / 2f);
-            inRing.setColor(Color.TRANSPARENT);
-            inRing.setStroke(dp(2), Color.WHITE);
-            inputsBtn.setOnFocusChangeListener((v, has) -> {
-                v.setForeground(has ? inRing : null);
-                v.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f)
-                        .setDuration(115).setInterpolator(MainActivity.LIFT).start();
-            });
-            inputsBtn.setOnClickListener(v ->
-                    ControlPanelOverlay.openInputs(host, () -> host.showInputs(inputsBtn)));
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(mSize, mSize);
-            ilp.rightMargin = dp(10);
-            topRightRow.addView(inputsBtn, ilp);
+            // Inputs stays in the dock; the top bar groups Cast and Control Center.
+            cardsGlass(topRightRow, 14, 0x5E0F1525);
+            ImageView cast = new ImageView(host);
+            cast.setImageBitmap(Glyphs.get("cast", dp(14), 0xFFF4F8FF));
+            cast.setScaleType(ImageView.ScaleType.CENTER);
+            cast.setFocusable(true);
+            cast.setContentDescription(I18n.s(host, "Cast to this TV", "Bu TV'ye yayınla"));
+            cardsFocus(cast, 14);
+            cast.setOnClickListener(v -> new android.app.AlertDialog.Builder(host)
+                    .setTitle(I18n.s(host, "Cast to this TV", "Bu TV'ye yayınla"))
+                    .setMessage(I18n.s(host, "Connect your phone and TV to the same Wi-Fi. In a Cast-enabled app on your phone, tap Cast and select this TV.",
+                            "Telefonunuzu ve TV'nizi aynı Wi-Fi ağına bağlayın. Telefonunuzdaki desteklenen bir uygulamada Yayınla'ya dokunun ve bu TV'yi seçin."))
+                    .setPositiveButton(android.R.string.ok, null).show());
+            topRightRow.addView(cast, new LinearLayout.LayoutParams(dp(38), mSize));
         }
 
         // Top-right Control Panel Button
@@ -326,14 +321,15 @@ final class SceneHome {
                 mSize / 2f, editorial ? 0x7A12141A : 0x6614161C, host.glassSource, host.screenW, host.screenH, host.unit);
         moonGlass.lens = dp(5);
         moonGlass.rimStrength = 0.45f;
-        moonBtn.setBackground(moonGlass);
+        moonBtn.setBackground(cards ? null : moonGlass);
+        moonBtn.setContentDescription(I18n.s(host, "Control Center", "Denetim Merkezi"));
         moonBtn.setFocusable(true);
         moonBtn.setClickable(true);
         moonBtn.setLongClickable(true);
 
         moonIcon = new ImageView(host);
-        moonIcon.setImageBitmap(Glyphs.get("controls", dp(19), 0xFFF4F4F6));
-        moonBtn.addView(moonIcon, new LinearLayout.LayoutParams(dp(19), dp(19)));
+        moonIcon.setImageBitmap(Glyphs.get(cards ? "sliders" : "controls", dp(cards ? 14 : 19), 0xFFF4F4F6));
+        moonBtn.addView(moonIcon, new LinearLayout.LayoutParams(dp(cards ? 14 : 19), dp(cards ? 14 : 19)));
 
         moonText = new TextView(host);
         Ui.textSize(moonText, 11f);
@@ -352,7 +348,7 @@ final class SceneHome {
 
         moonBtn.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? moonFocusRing : null);
-            v.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f)
+            v.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f)
                     .setDuration(115).setInterpolator(MainActivity.LIFT).start();
         });
         moonBtn.setOnClickListener(v -> host.showControlCenter());
@@ -369,8 +365,8 @@ final class SceneHome {
         FrameLayout.LayoutParams trlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.END);
-        trlp.rightMargin = dp(40) - grow;
-        trlp.topMargin = dp(28) - grow;
+        trlp.rightMargin = dp(cards ? 44 : 40) - grow;
+        trlp.topMargin = dp(cards ? 27 : 28) - grow;
         overlay.addView(topRightRow, trlp);
     }
 
@@ -378,6 +374,19 @@ final class SceneHome {
         if (whoBar == null) return;
         whoBar.removeAllViews();
         List<Profiles.Profile> ps = Profiles.list(host);
+        if (cards && ps.size() <= 1) {
+            whoBar.setVisibility(View.VISIBLE);
+            whoBar.setPadding(0, 0, 0, 0);
+            whoBar.setGravity(Gravity.CENTER);
+            whoBar.setContentDescription(I18n.s(host, "Profiles", "Profiller"));
+            cardsGlass(whoBar, 14.5f, 0x560F1525);
+            cardsFocus(whoBar, 14.5f);
+            ImageView icon = new ImageView(host);
+            icon.setScaleType(ImageView.ScaleType.CENTER);
+            icon.setImageBitmap(Glyphs.get("person", dp(14), 0xFFF4F8FF));
+            whoBar.addView(icon, new LinearLayout.LayoutParams(dp(29), dp(29)));
+            return;
+        }
         if (ps.size() <= 1) {
             whoBar.setVisibility(View.GONE);
             return;
@@ -448,14 +457,17 @@ final class SceneHome {
 
     void refreshWeatherBtn() {
         if (weatherBtn == null) return;
-        boolean show = isWeatherShortcutEnabled(host) && Weather.enabled(host);
+        boolean show = !cards && isWeatherShortcutEnabled(host) && Weather.enabled(host);
         weatherBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (cardsWeatherView != null) {
+            cardsWeatherView.setData(Weather.enabled(host) ? Weather.cached(host) : null);
+        }
     }
 
     void refreshMoonBtn() {
         if (moonBtn == null) return;
         int left = SleepReceiver.timerLeft(host);
-        int mSize = dp(42);
+        int mSize = dp(cards ? 38 : 42);
         if (left > 0) {
             moonText.setText(left + I18n.s(host, "m", " dk"));
             moonText.setVisibility(View.VISIBLE);
@@ -470,10 +482,9 @@ final class SceneHome {
     // ---------------------------------------------------------------- Keep Watching Glass Shelf
 
     // ------------------------------------------------------------------ Cards Home
-    // tvOS-style composition: three glass cards across the bottom of the scene. Card 1 is the
-    // newest "Keep watching" title, card 2 is the next one (or the Inputs switcher when there is
-    // nothing else queued), card 3 is a 2x3 app grid. All three share the launcher's liquid-glass
-    // material so they read as one surface family with the clock.
+    WeatherView cardsWeatherView;
+    private LinearLayout cardsDock;
+    private final List<View> cardServices = new ArrayList<>();
 
     private String lastCardsSig = "";
 
@@ -493,119 +504,112 @@ final class SceneHome {
 
     private void buildCardsRow() {
         cardsRow = new LinearLayout(host);
-        cardsRow.setOrientation(LinearLayout.HORIZONTAL);
+        cardsRow.setOrientation(LinearLayout.VERTICAL);
         cardsRow.setClipChildren(false);
         cardsRow.setClipToPadding(false);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(186), Gravity.BOTTOM);
-        lp.leftMargin = dp(24);
-        lp.rightMargin = dp(24);
-        lp.bottomMargin = dp(26);
-        cardsLp = lp;
-        // One quiet panel behind the whole row: enough surface to read as a designed shelf,
-        // not three separate boxes. Cards themselves stay transparent.
-        View shelfPanel = new View(host);
-        android.graphics.drawable.GradientDrawable sg = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                new int[]{0x3D05070C, 0x1A05070C});
-        sg.setCornerRadius(dp(26));
-        sg.setStroke(Math.max(1, dp(1)), 0x1FFFFFFF);
-        shelfPanel.setBackground(sg);
-        FrameLayout.LayoutParams slp3 = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(186), Gravity.BOTTOM);
-        slp3.leftMargin = dp(24);
-        slp3.rightMargin = dp(24);
-        slp3.bottomMargin = dp(26);
-        overlay.addView(shelfPanel, slp3);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        lp.leftMargin = dp(44);
+        lp.rightMargin = dp(44);
+        lp.bottomMargin = dp(9);
         overlay.addView(cardsRow, lp);
         reloadCards();
         host.handler.removeCallbacks(cardsPoll);
         host.handler.postDelayed(cardsPoll, 4000);
     }
 
-    private String memLabel() {
-        return "Memory " + Math.round(ControlPanelOverlay.memoryUsed(host) * 100) + "% \u00b7 Free up";
+    private GradientDrawable glassRim(float radius, int color, int stroke) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(radius));
+        shape.setColor(color);
+        if (stroke != 0) shape.setStroke(dp(.75f), stroke);
+        return shape;
     }
 
-    private String animLabel() {
-        float sc = animScale();
-        return "Animations \u00b7 " + (sc <= 0f ? "Off" : sc <= 0.75f ? "Fast" : "Normal");
+    private void cardsGlass(View view, float radius, int color) {
+        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
+                dp(radius), color, host.glassSource, host.screenW, host.screenH, host.unit);
+        glass.lens = 0f;
+        glass.rimStrength = .24f;
+        view.setBackground(glass);
     }
 
-    private float animScale() {
-        try {
-            return Settings.Global.getFloat(host.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
-        } catch (Exception e) {
-            return 1f;
+    private void cardsFocus(View view, float radius) {
+        view.setDefaultFocusHighlightEnabled(false);
+        GradientDrawable ring = glassRim(radius, 0, 0xFFD8CFFF);
+        view.setOnFocusChangeListener((v, has) -> v.setForeground(has ? ring : null));
+    }
+
+    private TextView cardLine(String text, float size, String weight, int color) {
+        TextView label = new TextView(host);
+        Ui.textSize(label, size);
+        label.setTypeface(Ui.font(host, weight));
+        label.setTextColor(color);
+        label.setIncludeFontPadding(false);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setText(text);
+        return label;
+    }
+
+    /** Provider artwork is bundled so home renders without a network request. */
+    private View serviceTile(StreamingActivity.Svc svc, int index) {
+        FrameLayout tile = new FrameLayout(host);
+        tile.setFocusable(true);
+        tile.setClickable(true);
+        tile.setContentDescription(svc.name);
+        tile.setDefaultFocusHighlightEnabled(false);
+        GradientDrawable idle = glassRim(9, Color.TRANSPARENT, 0);
+        GradientDrawable focus = new GradientDrawable();
+        focus.setColor(0x48445D78);
+        focus.setCornerRadius(dp(10));
+        focus.setStroke(dp(1.5f), 0xFFE7F3FF);
+        android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused}, focus);
+        states.addState(new int[]{}, idle);
+        tile.setBackground(states);
+
+        String path = "streaming-logos/" + svc.provider + ".webp";
+        Bitmap logo = providerLogos.get(svc.provider);
+        if (logo == null) {
+            try (java.io.InputStream in = host.getAssets().open(path)) {
+                logo = BitmapFactory.decodeStream(in);
+                if (logo != null) providerLogos.put(svc.provider, logo);
+            } catch (java.io.IOException ignored) {
+                // Custom providers may not have bundled artwork.
+            }
         }
-    }
-
-    /** Off -> Normal -> Fast -> Off. Needs WRITE_SECURE_SETTINGS (granted once over adb). */
-    private void cycleAnimation() {
-        float sc = animScale();
-        float next = sc <= 0f ? 1f : sc > 0.75f ? 0.5f : 0f;
-        try {
-            android.content.ContentResolver cr = host.getContentResolver();
-            Settings.Global.putFloat(cr, Settings.Global.ANIMATOR_DURATION_SCALE, next);
-            Settings.Global.putFloat(cr, Settings.Global.TRANSITION_ANIMATION_SCALE, next);
-            Settings.Global.putFloat(cr, Settings.Global.WINDOW_ANIMATION_SCALE, next);
-        } catch (Exception e) {
-            android.widget.Toast.makeText(host, "Can't change animations (permission)", android.widget.Toast.LENGTH_SHORT).show();
+        if (logo != null) {
+            ImageView image = new ImageView(host);
+            image.setImageBitmap(logo);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setOutlineProvider(host.roundedOutline(new float[]{dp(9)}));
+            image.setClipToOutline(true);
+            tile.addView(image, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
+        } else {
+            TextView name = shelfTitle(svc.name);
+            name.setGravity(Gravity.CENTER);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setPadding(dp(3), 0, dp(3), 0);
+            tile.addView(name, new FrameLayout.LayoutParams(-1, -1));
         }
-    }
-
-    private TextView toolChip(String text) {
-        final TextView chip = new TextView(host);
-        Ui.textSize(chip, 8.5f);
-        chip.setTypeface(Ui.font(host, "semibold"));
-        chip.setGravity(Gravity.CENTER);
-        chip.setSingleLine(true);
-        chip.setEllipsize(TextUtils.TruncateAt.END);
-        chip.setPadding(dp(6), dp(4), dp(6), dp(4));
-        chip.setFocusable(true);
-        chip.setClickable(true);
-        chip.setText(text);
-        final GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(14));
-        bg.setColor(0x33FFFFFF);
-        chip.setBackground(bg);
-        chip.setTextColor(0xE6F4F4F6);
-        chip.setOnFocusChangeListener((v, has) -> {
-            bg.setColor(has ? 0xF2FFFFFF : 0x33FFFFFF);
-            chip.setTextColor(has ? 0xFF111114 : 0xE6F4F4F6);
-            v.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f).setDuration(95).start();
-        });
-        return chip;
-    }
-
-    /** Streaming-service chip used inside the middle panel; opens the Streaming page on that service. */
-    private TextView serviceChip(final StreamingActivity.Svc sv, final int idx) {
-        final TextView chip = new TextView(host);
-        Ui.textSize(chip, 8.5f);
-        chip.setTypeface(Ui.font(host, "semibold"));
-        chip.setGravity(Gravity.CENTER);
-        chip.setSingleLine(true);
-        chip.setEllipsize(TextUtils.TruncateAt.END);
-        chip.setPadding(dp(1), dp(3), dp(1), dp(3));
-        chip.setFocusable(true);
-        chip.setClickable(true);
-        chip.setText(sv.name);
-        final GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(14));
-        bg.setColor(0x33FFFFFF);
-        chip.setBackground(bg);
-        chip.setTextColor(0xE6F4F4F6);
-        chip.setOnFocusChangeListener((v, has) -> {
-            bg.setColor(has ? 0xF2FFFFFF : 0x33FFFFFF);
-            chip.setTextColor(has ? 0xFF111114 : 0xE6F4F4F6);
-            v.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f).setDuration(95).start();
-        });
-        chip.setOnClickListener(v -> {
+        tile.setOnClickListener(v -> {
             Intent it = new Intent(host, StreamingActivity.class);
-            it.putExtra("svc", idx);
+            it.putExtra("svc", index);
             host.startActivity(it);
         });
-        return chip;
+        return tile;
+    }
+
+    private final android.util.SparseArray<Bitmap> providerLogos = new android.util.SparseArray<>();
+
+    private TextView homeSection(String label) {
+        TextView title = shelfTitle(label);
+        Ui.textSize(title, 12f);
+        title.setTextColor(0xFFF4F8FF);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        return title;
     }
 
     private void reloadCards() {
@@ -633,46 +637,142 @@ final class SceneHome {
         cardAppTiles.clear();
         cardItems.clear();
 
-        cardWatch = list.isEmpty() ? buildResumeCard() : buildArtCard(list.get(0), 0);
-        if (cardWatch == null) cardWatch = buildArtCard(null, 0);
-        cardNow = null;
-        // Three fixed panels: continue watching · weather + music · app drawer.
-        cardMid = buildWeatherMusicCard();
-        if (nowLive) cardNow = cardMid;
-        View appsCard = buildAppsCard();
+        cardWatch = buildCompactWatch(list.isEmpty() ? null : list.get(0));
+        cardMid = buildCompactWeather();
+        cardNow = nowLive ? buildCompactMusic(np) : null;
 
-        int gap = dp(30);
-        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        b.leftMargin = gap;
-        LinearLayout.LayoutParams c = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        c.leftMargin = gap;
-        cardsRow.addView(cardWatch, a);
-        cardsRow.addView(cardMid, b);
-        cardsRow.addView(appsCard, c);
-        // Weight alone left the first panel ~12 px wider than the others (it measured its own
-        // content), which read as an uneven, too-tight join. Pin all three to the same width and
-        // an identical gap once the row has a real width.
-        cardsRow.post(() -> {
-            int w = cardsRow.getWidth();
-            if (w <= 0 || cardsRow.getChildCount() != 3) return;
-            int g = gap;
-            int cw = (w - 2 * g) / 3;
-            for (int i = 0; i < 3; i++) {
-                View ch = cardsRow.getChildAt(i);
-                LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) ch.getLayoutParams();
-                p.width = cw;
-                p.height = ViewGroup.LayoutParams.MATCH_PARENT;
-                p.weight = 0f;
-                p.leftMargin = i == 0 ? 0 : g;
-                ch.setLayoutParams(p);
-            }
-        });
-        cardsLastFocus = cardWatch;
+        LinearLayout modules = new LinearLayout(host);
+        modules.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        cardsRow.addView(modules, new LinearLayout.LayoutParams(-1, dp(51)));
+        int moduleWidth = Math.max(1, host.screenW - dp(88));
+        modules.addView(cardWatch, new LinearLayout.LayoutParams(Math.round(moduleWidth * .278f), -1));
+        LinearLayout.LayoutParams weather = new LinearLayout.LayoutParams(Math.round(moduleWidth * .182f), -1);
+        weather.leftMargin = dp(9);
+        modules.addView(cardMid, weather);
+        if (cardNow != null) {
+            LinearLayout.LayoutParams media = new LinearLayout.LayoutParams(Math.round(moduleWidth * .278f), -1);
+            media.leftMargin = dp(9);
+            modules.addView(cardNow, media);
+        }
+
+        List<StreamingActivity.Svc> services = StreamingActivity.loadServices(host);
+        cardServices.clear();
+        LinearLayout.LayoutParams heading = new LinearLayout.LayoutParams(-1, dp(20));
+        heading.topMargin = dp(12);
+        cardsRow.addView(homeSection(I18n.s(host, "Browse by service", "Servise göre göz at")), heading);
+        LinearLayout platforms = new LinearLayout(host);
+        platforms.setGravity(Gravity.CENTER_VERTICAL);
+        int count = 0;
+        for (StreamingActivity.Svc svc : services) if (svc.provider > 0) count++;
+        boolean scroll = count > 12;
+        cardsRow.addView(scroll ? shelfScroller(platforms) : platforms, new LinearLayout.LayoutParams(-1, dp(46)));
+        for (int i = 0; i < services.size(); i++) {
+            StreamingActivity.Svc svc = services.get(i);
+            // Keep the original index: the Streaming page includes Jellyfin in its own list.
+            if (svc.provider <= 0) continue;
+            View tile = serviceTile(svc, i);
+            cardServices.add(tile);
+            platforms.addView(tile, scroll ? new LinearLayout.LayoutParams(dp(67), dp(46))
+                    : new LinearLayout.LayoutParams(0, dp(46), 1f));
+        }
+
+        LinearLayout.LayoutParams pinnedTitle = new LinearLayout.LayoutParams(-1, dp(23));
+        pinnedTitle.topMargin = dp(8);
+        cardsRow.addView(homeSection(I18n.s(host, "Pinned apps", "Sabitlenen uygulamalar")), pinnedTitle);
+        cardsDock = new LinearLayout(host);
+        cardsDock.setGravity(Gravity.CENTER);
+        cardsDock.setClipChildren(false);
+        cardsGlass(cardsDock, 13.5f, 0x72131C2C);
+        cardsRow.addView(cardsDock, new LinearLayout.LayoutParams(-1, dp(71)));
+        for (MainActivity.AppEntry app : cardAppEntries()) {
+            cardsDock.addView(buildAppTile(app, 37, 10f), new LinearLayout.LayoutParams(0, -1, 1f));
+        }
+        TextView discover = cardLine(I18n.s(host, "⌄  Discover", "⌄  Keşfet"), 10f, "medium", 0xFFBECADE);
+        discover.setGravity(Gravity.CENTER);
+        discover.setContentDescription(I18n.s(host, "Press Down from pinned apps to Discover", "Keşfetmek için aşağı basın"));
+        LinearLayout.LayoutParams hint = new LinearLayout.LayoutParams(-1, dp(23));
+        hint.topMargin = dp(5);
+        cardsRow.addView(discover, hint);
+
+        cardsLastFocus = cardsDock.getChildCount() > 1 ? cardsDock.getChildAt(1) : cardWatch;
         cardsRow.post(() -> {
             View f = host.getCurrentFocus();
             if (f == null || f == whoBar) focusCardsPrimary();
         });
+    }
+
+    private View buildCompactWatch(WatchCardData item) {
+        LinearLayout tile = new LinearLayout(host);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setPadding(dp(11), 0, dp(9), 0);
+        cardsGlass(tile, 11, 0x96101723);
+        cardsFocus(tile, 11);
+        tile.setFocusable(true);
+        ImageView art = new ImageView(host);
+        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        art.setOutlineProvider(host.roundedOutline(new float[]{dp(8)}));
+        art.setClipToOutline(true);
+        if (item != null && item.thumb != null) art.setImageBitmap(item.thumb);
+        else {
+            art.setImageBitmap(Glyphs.get("play", dp(16), 0xFFF4F8FF));
+            art.setPadding(dp(6), dp(6), dp(6), dp(6));
+            art.setBackground(glassRim(8, 0xB4463672, 0x2AD8CFFF));
+        }
+        tile.addView(art, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        LinearLayout lines = new LinearLayout(host);
+        lines.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        lineParams.leftMargin = dp(10);
+        tile.addView(lines, lineParams);
+        lines.addView(cardLine(I18n.s(host, "Continue Watching", "İzlemeye devam"), 12f, "semibold", 0xFFF4F8FF));
+        TextView detail = cardLine(item == null ? I18n.s(host, "Nothing in progress", "Devam eden bir şey yok") : item.title,
+                10f, "regular", 0xFFB9C4D7);
+        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
+        detailParams.topMargin = dp(3);
+        lines.addView(detail, detailParams);
+        if (item != null && HomeComposition.progressVisible(item.progress)) {
+            android.widget.ProgressBar progress = new android.widget.ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal);
+            progress.setMax(1000);
+            progress.setProgress(Math.round(1000 * item.progress));
+            progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFD8CFFF));
+            lines.addView(progress, new LinearLayout.LayoutParams(-1, dp(2)));
+        }
+        ImageView arrow = new ImageView(host);
+        arrow.setImageBitmap(Glyphs.get("chevron", dp(12), 0xFFBECADE));
+        tile.addView(arrow, new LinearLayout.LayoutParams(dp(12), dp(12)));
+        tile.setOnClickListener(v -> {
+            if (item == null) openAppByPackage("com.nuvio.tv", v);
+            else openWatchCard(item);
+        });
+        if (item != null) tile.setOnLongClickListener(v -> {
+            showWatchCardMenu(v, item);
+            return true;
+        });
+        return tile;
+    }
+
+    private View buildCompactWeather() {
+        cardsWeatherView = new WeatherView(host, false, host.unit, true);
+        cardsWeatherView.setContentDescription(I18n.s(host, "Weather forecast", "Hava tahmini"));
+        cardsGlass(cardsWeatherView, 11, 0x96101723);
+        cardsFocus(cardsWeatherView, 11);
+        cardsWeatherView.setFocusable(true);
+        cardsWeatherView.setOnClickListener(v -> host.showWeather());
+        refreshWeatherBtn();
+        return cardsWeatherView;
+    }
+
+    private View buildCompactMusic(MediaWatchService.Now now) {
+        LinearLayout tile = new LinearLayout(host);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setPadding(dp(10), 0, dp(7), 0);
+        cardsGlass(tile, 11, 0x96101723);
+        TextView title = cardLine(now.title, 11f, "semibold", 0xFFF4F8FF);
+        tile.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        tile.addView(musicButton(0, () -> MediaWatchService.transport("prev")), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        tile.addView(musicButton(now.playing ? 3 : 1, () -> MediaWatchService.transport("toggle")), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        tile.addView(musicButton(2, () -> MediaWatchService.transport("next")), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        return tile;
     }
 
     /** Full-bleed artwork card (tvOS "Continue Watching" tile). */
@@ -687,7 +787,7 @@ final class SceneHome {
         card.setClipToOutline(true);
 
         MainActivity.LiquidGlass cwGlass = new MainActivity.LiquidGlass(
-                r, 0x5C101419, host.glassSource, host.screenW, host.screenH, host.unit);
+                r, 0xAF131C29, host.glassSource, host.screenW, host.screenH, host.unit);
         cwGlass.lens = dp(8);
         cwGlass.rimStrength = 0.5f;
         card.setBackground(cwGlass);
@@ -722,7 +822,7 @@ final class SceneHome {
                 new int[]{0x0006080E, 0x1A06080E, 0xC806080E, 0xE806080E});
         vg.setCornerRadius(r);
         vig.setBackground(vg);
-        card.addView(vig, new FrameLayout.LayoutParams(
+        if (d != null) card.addView(vig, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout body = new LinearLayout(host);
@@ -751,7 +851,7 @@ final class SceneHome {
         kickerTxt.setTextColor(0xC7FFFFFF);
         kickerTxt.setSingleLine(true);
         kickerTxt.setText(d == null
-                ? I18n.s(host, "NUVIO", "NUVIO")
+                ? I18n.s(host, "CONTINUE WATCHING", "İZLEMEYE DEVAM")
                 : (d.appName != null ? d.appName.toUpperCase(I18n.locale(host)) : I18n.s(host, "KEEP WATCHING", "İZLEMEYE DEVAM")));
         kicker.addView(kickerTxt);
         body.addView(kicker);
@@ -762,7 +862,7 @@ final class SceneHome {
         titleTxt.setTextColor(0xFFF7F8FA);
         titleTxt.setSingleLine(true);
         titleTxt.setEllipsize(TextUtils.TruncateAt.END);
-        titleTxt.setText(d == null ? I18n.s(host, "Start watching", "İzlemeye başla") : d.title);
+        titleTxt.setText(d == null ? I18n.s(host, "Nothing in progress", "Devam eden bir şey yok") : d.title);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.topMargin = dp(4);
@@ -775,7 +875,7 @@ final class SceneHome {
         subTxt.setSingleLine(true);
         subTxt.setEllipsize(TextUtils.TruncateAt.END);
         subTxt.setText(d == null
-                ? I18n.s(host, "Nothing in progress yet", "Henüz devam eden bir şey yok")
+                ? I18n.s(host, "Open Nuvio", "Nuvio’yu aç")
                 : d.subtitle);
         LinearLayout.LayoutParams slp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1153,164 +1253,6 @@ final class SceneHome {
         return card;
     }
 
-    /** Middle panel: weather on top, music transport underneath. */
-    private View buildWeatherMusicCard() {
-        MediaWatchService.Now np = MediaWatchService.nowPlaying();
-        boolean live = np != null && np.live();
-        boolean playing = live && np.playing;
-
-        FrameLayout card = new FrameLayout(host);
-        card.setFocusable(true);
-        card.setClickable(true);
-        card.setElevation(dp(6));
-        float r = dp(20);
-        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
-                r, 0x5C101419, host.glassSource, host.screenW, host.screenH, host.unit);
-        glass.lens = dp(8);
-        glass.rimStrength = 0.5f;
-        card.setBackground(glass);
-        card.setOutlineProvider(host.roundedOutline(new float[]{r}));
-        card.setClipToOutline(true);
-
-        LinearLayout body = new LinearLayout(host);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(18), dp(14), dp(18), dp(14));
-        card.addView(body, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        final WeatherView wv = new WeatherView(host, false, host.unit);
-        LinearLayout head = new LinearLayout(host);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(wv, new LinearLayout.LayoutParams(dp(170), dp(52)));
-        LinearLayout tools = new LinearLayout(host);
-        tools.setOrientation(LinearLayout.VERTICAL);
-        final TextView memChip = toolChip(memLabel());
-        memChip.setOnClickListener(v -> {
-            ControlPanelOverlay.cleanMemory(host);
-            host.handler.postDelayed(() -> memChip.setText(memLabel()), 1600);
-        });
-        final TextView animChip = toolChip(animLabel());
-        animChip.setOnClickListener(v -> {
-            cycleAnimation();
-            animChip.setText(animLabel());
-        });
-        LinearLayout.LayoutParams tlp0 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tools.addView(memChip, tlp0);
-        LinearLayout.LayoutParams tlp1 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp1.topMargin = dp(5);
-        tools.addView(animChip, tlp1);
-        LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        toolsLp.leftMargin = dp(8);
-        head.addView(tools, toolsLp);
-        body.addView(head, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        if (Weather.enabled(host)) {
-            wv.setData(Weather.cached(host));
-            // the cache is often filled a moment after the first frame
-            host.handler.postDelayed(() -> {
-                Weather.Data d = Weather.cached(host);
-                if (d != null && wv.isAttachedToWindow()) wv.setData(d);
-            }, 2500);
-        }
-
-        body.addView(new View(host), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        TextView kicker = new TextView(host);
-        Ui.textSize(kicker, 8.5f);
-        kicker.setTypeface(Ui.font(host, "semibold"));
-        kicker.setTextColor(0xC0FFFFFF);
-        kicker.setSingleLine(true);
-        kicker.setText("MUSIC");
-        body.addView(kicker);
-
-        TextView title = new TextView(host);
-        Ui.textSize(title, 14f);
-        title.setTypeface(Ui.font(host, "semibold"));
-        title.setTextColor(0xFFF7F8FA);
-        title.setSingleLine(true);
-        title.setText(live ? np.title : "Nothing playing");
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = dp(3);
-        body.addView(title, tlp);
-
-        TextView sub = new TextView(host);
-        Ui.textSize(sub, 10f);
-        sub.setTextColor(0xB8F4F4F6);
-        sub.setSingleLine(true);
-        sub.setText(live && np.sub != null ? np.sub : "Play something and it appears here");
-        body.addView(sub);
-
-        LinearLayout tr = new LinearLayout(host);
-        tr.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        trlp.topMargin = dp(9);
-        tr.addView(musicButton(0, () -> MediaWatchService.transport("prev")),
-                new LinearLayout.LayoutParams(dp(38), dp(38)));
-        LinearLayout.LayoutParams mb = new LinearLayout.LayoutParams(dp(38), dp(38));
-        mb.leftMargin = dp(8);
-        tr.addView(musicButton(playing ? 3 : 1, () -> MediaWatchService.transport("toggle")), mb);
-        LinearLayout.LayoutParams mc = new LinearLayout.LayoutParams(dp(38), dp(38));
-        mc.leftMargin = dp(8);
-        tr.addView(musicButton(2, () -> MediaWatchService.transport("next")), mc);
-        body.addView(tr, trlp);
-
-        // Nothing playing: drop the whole music block (spacer, label, title, hint, transport) and
-        // centre the weather instead. The card is rebuilt when playback starts (see populateCards).
-        if (!live) {
-            for (int i = 1; i < body.getChildCount(); i++) body.getChildAt(i).setVisibility(View.GONE);
-            TextView lab = new TextView(host);
-            Ui.textSize(lab, 8.5f);
-            lab.setTypeface(Ui.font(host, "semibold"));
-            lab.setTextColor(0xC0FFFFFF);
-            lab.setText("STREAMING");
-            LinearLayout.LayoutParams labp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            labp.topMargin = dp(8);
-            body.addView(lab, labp);
-            List<StreamingActivity.Svc> svcs = StreamingActivity.loadServices(host);
-            final int perRow = 4;
-            for (int i = 0; i < svcs.size(); i += perRow) {
-                LinearLayout line = new LinearLayout(host);
-                line.setOrientation(LinearLayout.HORIZONTAL);
-                for (int k = 0; k < perRow; k++) {
-                    int idx = i + k;
-                    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0,
-                            ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                    if (k > 0) cp.leftMargin = dp(6);
-                    if (idx < svcs.size()) {
-                        line.addView(serviceChip(svcs.get(idx), idx), cp);
-                    } else {
-                        line.addView(new View(host), cp);
-                    }
-                }
-                LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp2.topMargin = dp(6);
-                body.addView(line, lp2);
-            }
-        }
-
-        // Tapping the now-playing block opens Music mode (black screen, Jellyfin audio). The rest of
-        // the panel still opens the control center.
-        Runnable openMusic = () -> {
-            try {
-                host.startActivity(new android.content.Intent(host, MusicModeActivity.class));
-            } catch (Exception ignored) {
-            }
-        };
-        title.setOnClickListener(v -> openMusic.run());
-        sub.setOnClickListener(v -> openMusic.run());
-        kicker.setOnClickListener(v -> openMusic.run());
-        card.setOnClickListener(v -> host.showControlCenter());
-        return card;
-    }
-
     /** Round transport button. */
     private View musicButton(int kind, Runnable action) {
         FrameLayout b = new FrameLayout(host);
@@ -1379,56 +1321,13 @@ final class SceneHome {
     }
 
     /** Glass panel with a 2x3 grid of the first six launcher apps. */
-    private View buildAppsCard() {
-        FrameLayout card = new FrameLayout(host);
-        card.setFocusable(false);
-        card.setClipChildren(false);
-        float ar = dp(20);
-        MainActivity.LiquidGlass aglass = new MainActivity.LiquidGlass(
-                ar, 0x5C101419, host.glassSource, host.screenW, host.screenH, host.unit);
-        aglass.lens = dp(8);
-        aglass.rimStrength = 0.5f;
-        card.setBackground(aglass);
-        card.setOutlineProvider(host.roundedOutline(new float[]{ar}));
-        card.setClipToOutline(true);
-
-        LinearLayout col = new LinearLayout(host);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(10), dp(9), dp(10), dp(9));
-        card.addView(col, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        List<MainActivity.AppEntry> apps = cardAppEntries();
-        for (int row = 0; row < 2; row++) {
-            LinearLayout rowView = new LinearLayout(host);
-            rowView.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-            col.addView(rowView, rlp);
-            for (int c2 = 0; c2 < 3; c2++) {
-                int i = row * 3 + c2;
-                LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-                if (i < apps.size()) {
-                    rowView.addView(buildAppTile(apps.get(i)), cellLp);
-                } else {
-                    rowView.addView(new View(host), cellLp);
-                }
-            }
-        }
-        return card;
-    }
-
-    private View buildAppTile(MainActivity.AppEntry e) {
-        return buildAppTile(e, 48, 10.6f);
-    }
-
     private View buildAppTile(MainActivity.AppEntry e, int iconDp, float labelSp) {
         LinearLayout tile = new LinearLayout(host);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
         tile.setFocusable(true);
         tile.setClickable(true);
+        tile.setDefaultFocusHighlightEnabled(false);
         tile.setPadding(dp(2), dp(3), dp(2), dp(3));
 
         final boolean moreTile = MORE_KEY.equals(e.key);
@@ -1438,10 +1337,19 @@ final class SceneHome {
         if (bmp != null) {
             icon.setImageBitmap(bmp);
         } else {
-            icon.setImageBitmap(Glyphs.get(moreTile ? "more" : "apps", dp(iconDp - 4), 0xFFF4F4F6));
+            icon.setImageBitmap(Glyphs.get("apps", dp(iconDp - 4), 0xFFF4F4F6));
         }
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(iconDp), dp(iconDp));
-        tile.addView(icon, ilp);
+        final boolean pinnedTile = iconDp == 37;
+        FrameLayout iconWell = new FrameLayout(host);
+        if (pinnedTile) {
+            icon.setOutlineProvider(host.roundedOutline(new float[]{dp(8)}));
+            icon.setClipToOutline(true);
+            iconWell.addView(icon, new FrameLayout.LayoutParams(dp(33), dp(33), Gravity.CENTER));
+            tile.addView(iconWell, new LinearLayout.LayoutParams(dp(49), dp(43)));
+        } else {
+            tile.addView(icon, ilp);
+        }
 
         TextView label = new TextView(host);
         Ui.textSize(label, labelSp);
@@ -1457,22 +1365,13 @@ final class SceneHome {
         llp.topMargin = dp(4);
         tile.addView(label, llp);
 
-        // No focus rectangle over app icons: the focused icon lifts, brightens and sits in a
-        // soft radial halo, so the selection reads as light rather than a drawn box.
-        final GradientDrawable halo = new GradientDrawable(GradientDrawable.Orientation.BL_TR,
-                new int[]{0x4DFFFFFF, 0x1CFFFFFF, 0x00FFFFFF});
-        halo.setShape(GradientDrawable.OVAL);
-        halo.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        halo.setGradientRadius(dp(iconDp) * 0.92f);
-        halo.setAlpha(0);
-        tile.setBackground(halo);
+        GradientDrawable selected = glassRim(11, 0xAF54457F, 0xFFD8CFFF);
         tile.setOnFocusChangeListener((v, has) -> {
-            if (v.getBackground() != null) v.getBackground().setAlpha(has ? 128 : 0);
-            label.setTextColor(has ? 0xFFFFFFFF : 0xE6F4F4F6);
-            icon.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f)
-                    .setDuration(110).setInterpolator(MainActivity.LIFT).start();
-            v.animate().withLayer().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f)
-                    .setDuration(110).setInterpolator(MainActivity.LIFT).start();
+            if (pinnedTile) {
+                iconWell.setBackground(has ? selected : null);
+                if (has) cardsLastFocus = v;
+            }
+            label.setTextColor(has ? 0xFFFFFFFF : 0xFFB9C4D7);
         });
         tile.setOnClickListener(v -> {
             if (moreTile) {
@@ -1495,7 +1394,7 @@ final class SceneHome {
             return false;
         });
         if (moreTile) cardAppsTile = tile;
-        cardAppTiles.add(tile);
+        if (iconDp == 37) cardAppTiles.add(tile);
         return tile;
     }
 
@@ -1503,6 +1402,7 @@ final class SceneHome {
 
     private View cardsDrawer;
     private View drawerFirstApp;
+    private View drawerReturnFocus;
     private boolean drawerFromDown;
     private View cardAppsTile;
 
@@ -1627,12 +1527,115 @@ final class SceneHome {
         showCardsDrawer(false);
     }
 
+    private static final class DiscoverTitle {
+        final String name, art;
+
+        DiscoverTitle(String name, String art) {
+            this.name = name;
+            this.art = art;
+        }
+    }
+
+    /** A non-interactive preview behind the scroller, owned by one Discover drawer. */
+    private final class DiscoverBackdrop implements ViewTreeObserver.OnGlobalFocusChangeListener {
+        final FrameLayout drawer, surface;
+        final ImageView image;
+        final TextView heading;
+        final ExecutorService images = Executors.newFixedThreadPool(2,
+                task -> new Thread(task, "discover-art"));
+        final LruCache<String, Bitmap> cache = new LruCache<>(3);
+        final Runnable requestArt = this::load;
+        String selectedArt;
+        Future<?> inFlight;
+        int generation;
+
+        DiscoverBackdrop(FrameLayout drawer, TextView heading) {
+            this.drawer = drawer;
+            this.heading = heading;
+            surface = new FrameLayout(host);
+            surface.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            surface.setAlpha(0f);
+            image = new ImageView(host);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            surface.addView(image, new FrameLayout.LayoutParams(-1, -1));
+            addShade(GradientDrawable.Orientation.LEFT_RIGHT,
+                    0xEB090D15, 0x6A090D15, 0x20090D15, 0x22090D15);
+            addShade(GradientDrawable.Orientation.TOP_BOTTOM,
+                    0x14090D15, 0x23090D15, 0xAD090D15, 0xF5090D15);
+            drawer.addView(surface, drawer.getChildCount() - 1, new FrameLayout.LayoutParams(-1, -1));
+            drawer.getViewTreeObserver().addOnGlobalFocusChangeListener(this);
+            drawer.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) { }
+                @Override public void onViewDetachedFromWindow(View v) {
+                    ViewTreeObserver observer = drawer.getViewTreeObserver();
+                    if (observer.isAlive()) observer.removeOnGlobalFocusChangeListener(DiscoverBackdrop.this);
+                    v.removeOnAttachStateChangeListener(this);
+                    host.handler.removeCallbacks(requestArt);
+                    images.shutdownNow();
+                    cache.evictAll();
+                }
+            });
+        }
+
+        private void addShade(GradientDrawable.Orientation direction, int... colors) {
+            View shade = new View(host);
+            shade.setBackground(new GradientDrawable(direction, colors));
+            surface.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+        }
+
+        @Override public void onGlobalFocusChanged(View previous, View focus) {
+            if (cardsDrawer != drawer) return;
+            DiscoverTitle show = isInside(focus, drawer) && focus.getTag() instanceof DiscoverTitle
+                    ? (DiscoverTitle) focus.getTag() : null;
+            heading.setText(show == null || TextUtils.isEmpty(show.name) ? "Discover" : show.name);
+            String nextArt = show == null ? null : show.art;
+            if (TextUtils.equals(nextArt, selectedArt)) return;
+            selectedArt = nextArt;
+            generation++;
+            host.handler.removeCallbacks(requestArt);
+            if (inFlight != null) inFlight.cancel(true);
+            surface.animate().cancel();
+            surface.setAlpha(0f);
+            image.setImageDrawable(null);
+            if (TextUtils.isEmpty(nextArt)) return;
+            Bitmap cached = cache.get(nextArt);
+            if (cached != null) reveal(cached);
+            else host.handler.postDelayed(requestArt, 150);
+        }
+
+        private void load() {
+            if (cardsDrawer != drawer || !drawer.isAttachedToWindow()) return;
+            String url = selectedArt;
+            int request = generation;
+            inFlight = images.submit(() -> {
+                Bitmap art = Suggestions.image(host, url, "w1280", 1280);
+                // Watch Next may publish a vertical poster instead of a landscape backdrop.
+                if (art == null || art.getWidth() < 1.3f * art.getHeight()) return;
+                host.handler.post(() -> {
+                    if (cardsDrawer != drawer || !drawer.isAttachedToWindow() || request != generation) return;
+                    cache.put(url, art);
+                    reveal(art);
+                });
+            });
+        }
+
+        private void reveal(Bitmap art) {
+            image.setImageBitmap(art);
+            surface.animate().alpha(1f).setDuration(200).start();
+        }
+    }
+
     private void showCardsDrawer(boolean fromDown) {
         if (cardsDrawer != null) return;
         FrameLayout layer = new FrameLayout(host);
-        // Translucent so the wallpaper reads through: light at the top, deeper under the apps grid.
-        layer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFA060810, 0xFA060810, 0xFA060810}));
+        layer.setBackgroundColor(0xFF090D15);
+        if (host.glassBg != null && !host.glassBg.isRecycled()) {
+            ImageView backdrop = new ImageView(host);
+            backdrop.setScaleType(ImageView.ScaleType.FIT_XY);
+            backdrop.setImageBitmap(host.glassBg);
+            backdrop.setColorFilter(0xC0090D15, android.graphics.PorterDuff.Mode.SRC_OVER);
+            layer.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
+        }
         layer.setClickable(true);
 
         ScrollView scroller = new ScrollView(host);
@@ -1647,17 +1650,32 @@ final class SceneHome {
         scroller.addView(col, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        View firstShelfItem = buildHomeShelves(col);
+        TextView eyebrow = shelfTitle(fromDown ? "HOME  /  DISCOVER" : "HOME  /  LIBRARY");
+        eyebrow.setTextColor(0xFFB6CBE0);
+        eyebrow.setLetterSpacing(0.13f);
+        col.addView(eyebrow);
+        TextView pageTitle = shelfTitle(fromDown ? "Discover" : "All Apps");
+        Ui.textSize(pageTitle, 27f);
+        if (fromDown) {
+            pageTitle.setMaxWidth(Math.round(host.screenW * .51f));
+            pageTitle.setSingleLine(true);
+            pageTitle.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        LinearLayout.LayoutParams pageLp = new LinearLayout.LayoutParams(-1, -2);
+        if (fromDown) pageLp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+        pageLp.bottomMargin = dp(fromDown ? 59 : 16);
+        col.addView(pageTitle, pageLp);
+        View firstShelfItem = fromDown ? buildHomeShelves(col, scroller) : null;
 
         TextView head = new TextView(host);
         Ui.textSize(head, 16f);
         head.setTypeface(Ui.font(host, "semibold"));
         head.setTextColor(0xFFF4F4F6);
-        head.setText(I18n.s(host, "Apps", "Uygulamalar"));
+        head.setText(I18n.s(host, "All Apps", "Uygulamalar"));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.bottomMargin = dp(10);
-        col.addView(head, hlp);
+        if (fromDown) col.addView(head, hlp);
 
         List<MainActivity.AppEntry> all = new ArrayList<>();
         Set<String> seenKeys = new HashSet<>();
@@ -1677,19 +1695,30 @@ final class SceneHome {
         final int perRow = 6;
         View first = null;
         LinearLayout rowView = null;
-        int rows = Math.max(1, (all.size() + perRow - 1) / perRow);
         for (int i = 0; i < all.size(); i++) {
             if (i % perRow == 0) {
                 rowView = new LinearLayout(host);
                 rowView.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(122));
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(104));
                 rlp.bottomMargin = dp(8);
                 col.addView(rowView, rlp);
             }
-            View tile = buildAppTile(all.get(i), 54, 11.0f);
+            View tile = buildAppTile(all.get(i), 52, 11.5f);
             if (first == null) first = tile;
-            tile.setPadding(dp(10), dp(14), dp(10), dp(12));
+            tile.setPadding(dp(10), dp(8), dp(10), dp(8));
+            GradientDrawable cell = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{0x28FFFFFF, 0x10000000});
+            cell.setCornerRadius(dp(16));
+            cell.setStroke(dp(1), 0x25E7F2FF);
+            GradientDrawable selected = new GradientDrawable();
+            selected.setColor(0x25CBE8FF);
+            selected.setCornerRadius(dp(16));
+            selected.setStroke(dp(1.5f), 0xFFD9ECFF);
+            android.graphics.drawable.StateListDrawable surface = new android.graphics.drawable.StateListDrawable();
+            surface.addState(new int[]{android.R.attr.state_focused}, selected);
+            surface.addState(new int[]{}, cell);
+            tile.setBackground(surface);
             LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.MATCH_PARENT, 1f);
             cellLp.leftMargin = dp(5);
@@ -1698,25 +1727,37 @@ final class SceneHome {
         }
         if (rowView != null) {
             for (int i = all.size() % perRow; i > 0 && i < perRow; i++) {
-                rowView.addView(new View(host), new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+                LinearLayout.LayoutParams filler = new LinearLayout.LayoutParams(0, -1, 1f);
+                filler.setMargins(dp(5), 0, dp(5), 0);
+                rowView.addView(new View(host), filler);
             }
         }
-        if (rows == 0) return;
+
 
         overlay.addView(layer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         addSettingsRow(col);
+        drawerReturnFocus = host.getCurrentFocus();
         cardsDrawer = layer;
         drawerFirstApp = first;
         drawerFromDown = fromDown;
+        if (fromDown) new DiscoverBackdrop(layer, pageTitle).onGlobalFocusChanged(null, host.getCurrentFocus());
         final View target = fromDown && firstShelfItem != null ? firstShelfItem
                 : first != null ? first : cardAppsTile;
         layer.setTranslationY(host.screenH);
         layer.animate().translationY(0).setDuration(260).setInterpolator(MainActivity.LIFT).start();
         cardsRow.animate().translationY(-dp(60)).alpha(0f).setDuration(220).start();
         layer.post(() -> {
-            if (target != null) target.requestFocus();
+            if (cardsDrawer == layer && target != null && !isInside(host.getCurrentFocus(), layer))
+                target.requestFocus();
+            if (firstShelfItem != null) showDiscoverHeader(scroller, firstShelfItem);
+        });
+    }
+
+    private void showDiscoverHeader(ScrollView scroller, View first) {
+        // The initial app fallback may have scrolled down before the first shelf finished loading.
+        scroller.post(() -> {
+            if (first.hasFocus() && isInside(first, cardsDrawer)) scroller.scrollTo(0, 0);
         });
     }
 
@@ -1768,6 +1809,7 @@ final class SceneHome {
     }
 
     private static boolean isInside(View v, View parent) {
+        if (v == null) return false;
         android.view.ViewParent p = v.getParent();
         while (p != null) {
             if (p == parent) return true;
@@ -1809,7 +1851,7 @@ final class SceneHome {
     }
 
     /** Continue watching (Nuvio) and Top 10 shelves above the apps grid; returns the first focusable one. */
-    private View buildHomeShelves(LinearLayout col) {
+    private View buildHomeShelves(LinearLayout col, ScrollView scroller) {
         View first = null;
         final int mTop = dp(6);
 
@@ -1842,6 +1884,7 @@ final class SceneHome {
                 item.addView(t, new LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT));
                 item.addView(sub, new LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT));
                 item.setOutlineProvider(host.roundedOutline(new float[]{dp(8)}));
+                item.setTag(new DiscoverTitle(r.title, r.art != null && r.art.startsWith("http") ? r.art : null));
                 focusable(item);
                 item.setOnClickListener(v -> {
                     try {
@@ -1873,27 +1916,37 @@ final class SceneHome {
         }
 
         List<StreamingActivity.Svc> svcs = StreamingActivity.loadServices(host);
-        int added = 0;
         for (final StreamingActivity.Svc sv : svcs) {
-            if (sv.provider < 0 || added >= 2) continue;
-            added++;
-            col.addView(shelfTitle("Top 10 on " + sv.name));
+            if (sv.provider < 0) continue; // Jellyfin has its own library shortcut, not TMDB rankings.
+            TextView title = shelfTitle("Top 10 on " + sv.name);
+            col.addView(title);
             final LinearLayout row = new LinearLayout(host);
             row.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             hl.topMargin = mTop;
             hl.bottomMargin = dp(14);
-            col.addView(shelfScroller(row), hl);
+            HorizontalScrollView shelf = shelfScroller(row);
+            col.addView(shelf, hl);
+            TextView loading = shelfTitle("Loading titles…");
+            row.addView(loading);
             final boolean wantFirst = first == null;
             host.io.execute(() -> {
                 final List<StreamShelf.Poster> ps = StreamShelf.top10(host, sv);
                 final List<Bitmap> bm = new ArrayList<>();
                 for (StreamShelf.Poster p : ps) bm.add(Suggestions.image(host, "https://image.tmdb.org/t/p/w342" + p.path, "w342", 240));
                 host.handler.post(() -> {
+                    if (cardsDrawer == null || !isInside(row, cardsDrawer)) return;
+                    row.removeView(loading);
+                    if (ps.isEmpty()) {
+                        title.setVisibility(View.GONE);
+                        shelf.setVisibility(View.GONE);
+                    }
                     for (int i = 0; i < ps.size(); i++) {
                         final StreamShelf.Poster p = ps.get(i);
                         ImageView iv = new ImageView(host);
+                        iv.setContentDescription(p.title);
+                        iv.setTag(new DiscoverTitle(p.title, p.backdropUrl));
                         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                         iv.setBackgroundColor(0x33FFFFFF);
                         if (bm.get(i) != null) iv.setImageBitmap(bm.get(i));
@@ -1904,8 +1957,10 @@ final class SceneHome {
                         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(84), dp(126));
                         plp.rightMargin = dp(10);
                         row.addView(iv, plp);
-                        if (wantFirst && i == 0 && drawerFromDown && cardsDrawer != null
-                                && host.getCurrentFocus() == drawerFirstApp) iv.requestFocus();
+                        if (wantFirst && i == 0 && drawerFromDown && isInside(row, cardsDrawer)
+                                && host.getCurrentFocus() == drawerFirstApp && iv.requestFocus()) {
+                            showDiscoverHeader(scroller, iv);
+                        }
                     }
                 });
             });
@@ -1923,7 +1978,9 @@ final class SceneHome {
         final View gone = cardsDrawer;
         cardsDrawer = null;
         if (cardsRow != null) cardsRow.animate().translationY(0).alpha(1f).setDuration(220).start();
-        if (cardAppsTile != null) cardAppsTile.requestFocus();
+        View back = drawerReturnFocus;
+        drawerReturnFocus = null;
+        if (back == null || !back.isAttachedToWindow() || !back.requestFocus()) focusCardsPrimary();
         gone.animate().translationY(host.screenH).setDuration(220)
                 .withEndAction(() -> overlay.removeView(gone)).start();
     }
@@ -1962,21 +2019,22 @@ final class SceneHome {
     }
 
     private List<MainActivity.AppEntry> cardAppEntries() {
-        // Five pinned apps, then the app-drawer tile: everything else stays one press away
-        // instead of being clipped to six favourites forever.
         List<MainActivity.AppEntry> out = new ArrayList<>();
-        MainActivity.AppEntry more = null;
+        // Respect the pinned order. Inputs and the full grid bookend the dock.
         for (MainActivity.AppEntry e : host.apps) {
-            if (e.key == null || GEAR_KEY.equals(e.key) || MainActivity.INPUTS_KEY.equals(e.key)) continue;
-            if (MORE_KEY.equals(e.key)) { more = e; continue; }
-            if (out.size() < 5) out.add(e);
+            if (MainActivity.INPUTS_KEY.equals(e.key)) { out.add(e); break; }
         }
-        if (more == null) {
-            more = new MainActivity.AppEntry();
-            more.key = MORE_KEY;
-            more.label = I18n.s(host, "Apps", "Uygulamalar");
+        int pinned = 0;
+        for (MainActivity.AppEntry e : host.apps) {
+            if (e.key == null || GEAR_KEY.equals(e.key) || MORE_KEY.equals(e.key)
+                    || MainActivity.INPUTS_KEY.equals(e.key)) continue;
+            out.add(e);
+            if (++pinned == 7) break;
         }
-        if (out.size() < 6) out.add(more);
+        MainActivity.AppEntry more = new MainActivity.AppEntry();
+        more.key = MORE_KEY;
+        more.label = I18n.s(host, "All Apps", "Uygulamalar");
+        out.add(more);
         return out;
     }
 
@@ -2004,6 +2062,25 @@ final class SceneHome {
         List<Runnable> copy = new ArrayList<>(pendingBars);
         pendingBars.clear();
         for (Runnable r : copy) host.handler.post(r);
+    }
+
+    private View nearestCard(View from, List<View> candidates) {
+        if (from == null) return null;
+        int[] location = new int[2];
+        from.getLocationOnScreen(location);
+        int center = location[0] + from.getWidth() / 2;
+        int best = Integer.MAX_VALUE;
+        View target = null;
+        for (View candidate : candidates) {
+            if (candidate == null || !candidate.isShown() || !candidate.isFocusable()) continue;
+            candidate.getLocationOnScreen(location);
+            int d = Math.abs(location[0] + candidate.getWidth() / 2 - center);
+            if (d < best) {
+                best = d;
+                target = candidate;
+            }
+        }
+        return target;
     }
 
     void focusCardsPrimary() {
@@ -3545,7 +3622,8 @@ final class SceneHome {
                 }
                 if (k == KeyEvent.KEYCODE_DPAD_UP) {
                     View cf = host.getCurrentFocus();
-                    if (cf != null && cf.focusSearch(View.FOCUS_UP) == null) {
+                    if (cf != null && (cf.focusSearch(View.FOCUS_UP) == null
+                            || !isInside(cf.focusSearch(View.FOCUS_UP), cardsDrawer))) {
                         if (down) hideCardsDrawer();
                         return true;
                     }
@@ -3554,7 +3632,7 @@ final class SceneHome {
             }
             if (k == KeyEvent.KEYCODE_DPAD_DOWN && cardsRow != null) {
                 View cf = host.getCurrentFocus();
-                if (cf != null && isInside(cf, cardsRow) && cf.focusSearch(View.FOCUS_DOWN) == null) {
+                if (cf != null && cardAppTiles.contains(cf)) {
                     if (down) showCardsDrawer(true);
                     return true;
                 }
@@ -3572,7 +3650,24 @@ final class SceneHome {
                 if (!down) host.showControlCenter();
                 return true;
             }
-            // Geometry-based focus search handles the cards grid; the system default does the
+            if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) {
+                View focus = host.getCurrentFocus();
+                View target = null;
+                boolean up = k == KeyEvent.KEYCODE_DPAD_UP;
+                if (cardServices.contains(focus)) {
+                    target = up ? nearestCard(focus, java.util.Arrays.asList(cardWatch, cardMid))
+                            : nearestCard(focus, cardAppTiles);
+                } else if (up && cardAppTiles.contains(focus)) {
+                    target = nearestCard(focus, cardServices);
+                } else if (!up && (focus == cardWatch || focus == cardMid)) {
+                    target = nearestCard(focus, cardServices);
+                }
+                if (target != null) {
+                    if (down) target.requestFocus();
+                    return true;
+                }
+            }
+            // Geometry-based focus search handles the remaining shortcuts; the system default does the
             // rest (volume, media transport, home).
             return false;
         }

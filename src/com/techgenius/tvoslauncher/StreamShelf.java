@@ -21,6 +21,7 @@ final class StreamShelf {
         String id;     // TMDB id
         String title;
         String path;   // TMDB poster path, e.g. /abc.jpg
+        String backdropUrl;
     }
 
     private static final String TMDB = "https://api.themoviedb.org/3";
@@ -63,6 +64,8 @@ final class StreamShelf {
             x.id = String.valueOf(r.getInt("id"));
             x.title = r.optString("title", r.optString("name", ""));
             x.path = p;
+            String backdrop = r.optString("backdrop_path", "");
+            if (backdrop.startsWith("/")) x.backdropUrl = "https://image.tmdb.org/t/p/w1280" + backdrop;
             out.add(x);
         }
         return out;

@@ -4722,7 +4722,10 @@ public class MainActivity extends Activity {
         }
         dropPicker();
         stopSway(null);
-        if (Scenes.isScenesLook(this) && sceneHome != null && sceneHome.weatherBtn != null
+        if (Scenes.isScenesLook(this) && sceneHome != null && sceneHome.cardsWeatherView != null
+                && sceneHome.cardsWeatherView.hasFocus()) {
+            popoverReturn = sceneHome.cardsWeatherView;
+        } else if (Scenes.isScenesLook(this) && sceneHome != null && sceneHome.weatherBtn != null
                 && sceneHome.weatherBtn.getVisibility() == View.VISIBLE) {
             popoverReturn = sceneHome.weatherBtn;
         } else {
