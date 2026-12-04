@@ -1592,7 +1592,7 @@ public final class Scenes {
             String clockText = HomeComposition.clockText(now.get(java.util.Calendar.HOUR_OF_DAY),
                     now.get(java.util.Calendar.MINUTE), isClock24h(ctx));
 
-            float clockSize = cardsHome ? 192f * m.u : m.clockTextPx;
+            float clockSize = cardsHome ? 176f * m.u : m.clockTextPx;
             float clockBaseline = cardsHome ? 250f * m.u : m.clockBaseline;
             float dateBaseline = cardsHome ? 100f * m.u : m.dateBaseline;
             float infoBaseline = cardsHome ? 274f * m.u : m.dateBaseline;
@@ -1619,12 +1619,12 @@ public final class Scenes {
             // The existing scene texture is blurred, wallpaper-coloured glass. Sample it in
             // screen coordinates so sky/ridge colours continue through the digits, not a
             // rectangular panel. This runs only when the cached minute frame is rebuilt.
-            edClockPaint.setTypeface(Ui.font(ctx, "display"));
+            edClockPaint.setTypeface(Ui.font(ctx, cardsHome ? "regular" : "display"));
             edClockPaint.setTextSize(clockSize);
             // Taller digits without a wider clock: squeeze horizontally back to the old width
             // so the clock and the line under it clear the card row.
-            edClockPaint.setTextScaleX(cardsHome ? 0.86f : 1f);
-            edClockPaint.setLetterSpacing(-0.02f);
+            edClockPaint.setTextScaleX(1f);
+            edClockPaint.setLetterSpacing(cardsHome ? -0.045f : -0.02f);
             float clockW = edClockPaint.measureText(clockText);
             float clockX = cardsHome ? (w - clockW) / 2f : m.left;
             edClockPaint.setStyle(Paint.Style.FILL);
@@ -1633,7 +1633,7 @@ public final class Scenes {
             if (cardsHome) {
                 // Solid, high-contrast digits: the wallpaper-sampled glass fill blended into the sky.
                 edClockPaint.setShader(null);
-                edClockPaint.setColor(Color.argb(250, 255, 255, 255));
+                edClockPaint.setColor(Color.argb(242, 255, 255, 255));
             } else if (ls.glassShader != null && ls.glassBaked != null) {
                 shaderMatrix.reset();
                 shaderMatrix.setScale((float) w / ls.glassBaked.getWidth(),
@@ -1650,6 +1650,7 @@ public final class Scenes {
             edClockPaint.clearShadowLayer();
             edClockPaint.setAlpha(255);
             float glassTop = clockBaseline + edClockPaint.ascent();
+            if (!cardsHome) {
             // A restrained frost/specular wash: the centre stays clear and tinted.
             edClockPaint.setShader(new LinearGradient(clockX, glassTop,
                     clockX + clockW, clockBaseline,
@@ -1667,6 +1668,7 @@ public final class Scenes {
             canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
             edClockPaint.setStyle(Paint.Style.FILL);
             edClockPaint.setShader(null);
+            }
 
             String desc = weatherDesc != null && !weatherDesc.isEmpty() ? I18n.t(ctx, weatherDesc) : null;
             edInfoPaint.setTypeface(Ui.font(ctx, "medium"));
