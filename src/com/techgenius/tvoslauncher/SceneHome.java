@@ -1630,7 +1630,9 @@ final class SceneHome {
     private void showCardsDrawer(boolean fromDown) {
         if (cardsDrawer != null) return;
         FrameLayout layer = new FrameLayout(host);
-        layer.setBackgroundColor(0xF2070910);
+        // Translucent so the wallpaper reads through: light at the top, deeper under the apps grid.
+        layer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x55060810, 0x99060810, 0xCC060810}));
         layer.setClickable(true);
 
         ScrollView scroller = new ScrollView(host);
@@ -1704,6 +1706,7 @@ final class SceneHome {
 
         overlay.addView(layer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addSettingsRow(col);
         cardsDrawer = layer;
         drawerFirstApp = first;
         drawerFromDown = fromDown;
@@ -1715,6 +1718,53 @@ final class SceneHome {
         layer.post(() -> {
             if (target != null) target.requestFocus();
         });
+    }
+
+    /** Apple TV-style Settings row: glass tiles that jump straight to the common panels. */
+    private void addSettingsRow(LinearLayout col) {
+        TextView h = shelfTitle(I18n.s(host, "Settings", "Ayarlar"));
+        LinearLayout.LayoutParams hl0 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hl0.topMargin = dp(16);
+        col.addView(h, hl0);
+        LinearLayout row = new LinearLayout(host);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Object[][] tiles = {
+                {"Home", "sliders", null},
+                {"Network", "gear", Settings.ACTION_WIFI_SETTINGS},
+                {"Display", "gear", Settings.ACTION_DISPLAY_SETTINGS},
+                {"Sound", "gear", Settings.ACTION_SOUND_SETTINGS},
+                {"Bluetooth", "gear", Settings.ACTION_BLUETOOTH_SETTINGS},
+                {"All settings", "gear", Settings.ACTION_SETTINGS},
+        };
+        for (final Object[] t : tiles) {
+            TextView tv = new TextView(host);
+            Ui.textSize(tv, 10f);
+            tv.setTypeface(Ui.font(host, "semibold"));
+            tv.setGravity(Gravity.CENTER);
+            tv.setTextColor(0xFFF4F4F6);
+            tv.setText((String) t[0]);
+            final GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(10));
+            bg.setColor(0x33FFFFFF);
+            tv.setBackground(bg);
+            focusable(tv);
+            tv.setOnClickListener(v -> {
+                if (t[2] == null) {
+                    host.returningFromSettings = true;
+                    host.startActivity(new Intent(host, SettingsActivity.class));
+                } else {
+                    host.startSafe(new Intent((String) t[2]));
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(120), dp(52));
+            lp.rightMargin = dp(10);
+            row.addView(tv, lp);
+        }
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rl.topMargin = dp(6);
+        col.addView(shelfScroller(row), rl);
     }
 
     private static boolean isInside(View v, View parent) {
