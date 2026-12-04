@@ -673,11 +673,11 @@ final class Suggestions {
 
     /**
      * Stremio titles open on their detail page: Stremio takes stremio:///detail/{type}/{id}/{videoId},
-     * Nuvio takes nuvio://detail/{type}/{id} (its stremio:// handler only installs add-ons).
+     * Nuvio takes nuvio://meta?type={type}&id={id} (its stremio:// handler only installs add-ons).
      */
     static void openStremio(Context c, Item it, Provider p) {
         String type = it.type.equals("tv") ? "series" : "movie";
-        String url = p.id == NUVIO_ID ? "nuvio://detail/" + type + "/" + it.link
+        String url = p.id == NUVIO_ID ? "nuvio://meta?type=" + type + "&id=" + it.link
                 : "stremio:///detail/" + type + "/" + it.link + (type.equals("movie") ? "/" + it.link : "");
         PackageManager pm = c.getPackageManager();
         Intent i = view(url, p.pkg);

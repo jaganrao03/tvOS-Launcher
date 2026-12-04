@@ -125,6 +125,7 @@ final class SceneHome {
         Bitmap thumb;
         String backdropUrl;
         Suggestions.Item sourceItem;
+        String intentUri;
         boolean removable;
     }
 
@@ -519,6 +520,61 @@ final class SceneHome {
         reloadCards();
         host.handler.removeCallbacks(cardsPoll);
         host.handler.postDelayed(cardsPoll, 4000);
+    }
+
+    private String memLabel() {
+        return "Memory " + Math.round(ControlPanelOverlay.memoryUsed(host) * 100) + "% \u00b7 Free up";
+    }
+
+    private String animLabel() {
+        float sc = animScale();
+        return "Animations \u00b7 " + (sc <= 0f ? "Off" : sc <= 0.75f ? "Fast" : "Normal");
+    }
+
+    private float animScale() {
+        try {
+            return Settings.Global.getFloat(host.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        } catch (Exception e) {
+            return 1f;
+        }
+    }
+
+    /** Off -> Normal -> Fast -> Off. Needs WRITE_SECURE_SETTINGS (granted once over adb). */
+    private void cycleAnimation() {
+        float sc = animScale();
+        float next = sc <= 0f ? 1f : sc > 0.75f ? 0.5f : 0f;
+        try {
+            android.content.ContentResolver cr = host.getContentResolver();
+            Settings.Global.putFloat(cr, Settings.Global.ANIMATOR_DURATION_SCALE, next);
+            Settings.Global.putFloat(cr, Settings.Global.TRANSITION_ANIMATION_SCALE, next);
+            Settings.Global.putFloat(cr, Settings.Global.WINDOW_ANIMATION_SCALE, next);
+        } catch (Exception e) {
+            android.widget.Toast.makeText(host, "Can't change animations (permission)", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private TextView toolChip(String text) {
+        final TextView chip = new TextView(host);
+        Ui.textSize(chip, 8.5f);
+        chip.setTypeface(Ui.font(host, "semibold"));
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setPadding(dp(6), dp(4), dp(6), dp(4));
+        chip.setFocusable(true);
+        chip.setClickable(true);
+        chip.setText(text);
+        final GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(14));
+        bg.setColor(0x33FFFFFF);
+        chip.setBackground(bg);
+        chip.setTextColor(0xE6F4F4F6);
+        chip.setOnFocusChangeListener((v, has) -> {
+            bg.setColor(has ? 0xF2FFFFFF : 0x33FFFFFF);
+            chip.setTextColor(has ? 0xFF111114 : 0xE6F4F4F6);
+            v.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f).setDuration(95).start();
+        });
+        return chip;
     }
 
     /** Streaming-service chip used inside the middle panel; opens the Streaming page on that service. */
@@ -1122,7 +1178,34 @@ final class SceneHome {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         final WeatherView wv = new WeatherView(host, false, host.unit);
-        body.addView(wv, new LinearLayout.LayoutParams(dp(250), dp(52)));
+        LinearLayout head = new LinearLayout(host);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(wv, new LinearLayout.LayoutParams(dp(170), dp(52)));
+        LinearLayout tools = new LinearLayout(host);
+        tools.setOrientation(LinearLayout.VERTICAL);
+        final TextView memChip = toolChip(memLabel());
+        memChip.setOnClickListener(v -> {
+            ControlPanelOverlay.cleanMemory(host);
+            host.handler.postDelayed(() -> memChip.setText(memLabel()), 1600);
+        });
+        final TextView animChip = toolChip(animLabel());
+        animChip.setOnClickListener(v -> {
+            cycleAnimation();
+            animChip.setText(animLabel());
+        });
+        LinearLayout.LayoutParams tlp0 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tools.addView(memChip, tlp0);
+        LinearLayout.LayoutParams tlp1 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp1.topMargin = dp(5);
+        tools.addView(animChip, tlp1);
+        LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        toolsLp.leftMargin = dp(8);
+        head.addView(tools, toolsLp);
+        body.addView(head, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         if (Weather.enabled(host)) {
             wv.setData(Weather.cached(host));
             // the cache is often filled a moment after the first frame
@@ -1796,7 +1879,7 @@ final class SceneHome {
             c.appName = host.appLabel(it.pkg);
             c.title = it.title;
             if (it.remainingMin > 0) {
-                c.subtitle = it.remainingMin + I18n.s(host, " min left", " dk kaldı");
+                c.subtitle = it.remainingMin + I18n.s(host, " min left", " dk kaldı") + doneBy(it.remainingMin);
             } else if (it.overview != null && !it.overview.isEmpty()) {
                 c.subtitle = it.overview;
             } else {
@@ -1811,7 +1894,35 @@ final class SceneHome {
             }
             out.add(c);
         }
+        // Nuvio's own Continue watching row (Android TV Watch Next); skip titles already listed
+        for (NuvioNext.Row r : NuvioNext.load(host)) {
+            if (out.size() >= 3) break;
+            boolean dup = false;
+            for (WatchCardData o : out) if (r.title.equalsIgnoreCase(o.title)) dup = true;
+            if (dup) continue;
+            WatchCardData c = new WatchCardData();
+            c.key = "nuvio|" + r.title + "|" + r.episode;
+            c.pkg = NuvioNext.PKG;
+            c.appName = "Nuvio";
+            c.title = r.title;
+            int left = r.remainingMin();
+            String sub = left > 0 ? left + I18n.s(host, " min left", " dk kaldı") + doneBy(left) : "Resume in Nuvio";
+            c.subtitle = r.episode != null ? r.episode + "  \u00b7  " + sub : sub;
+            c.progress = r.progress();
+            c.intentUri = r.intentUri;
+            if (r.art != null && !r.art.isEmpty() && r.art.startsWith("http")) {
+                c.backdropUrl = r.art;
+                c.thumb = Suggestions.image(host, r.art, "w300", 240);
+            }
+            out.add(c);
+        }
         return out;
+    }
+
+    /** "  ·  done by 10:32 PM" for a title with this many minutes left. */
+    private String doneBy(int minLeft) {
+        java.text.DateFormat f = android.text.format.DateFormat.getTimeFormat(host);
+        return "  \u00b7  " + I18n.s(host, "done by ", "bitiş ") + f.format(new java.util.Date(System.currentTimeMillis() + minLeft * 60000L));
     }
 
     private String lastWatchSig = "";
@@ -1983,6 +2094,13 @@ final class SceneHome {
     }
 
     private void openWatchCard(WatchCardData d) {
+        if (d.intentUri != null && !d.intentUri.isEmpty()) {
+            try {
+                Intent it = Intent.parseUri(d.intentUri, Intent.URI_INTENT_SCHEME);
+                if (it.getPackage() == null && it.getComponent() == null) it.setPackage(NuvioNext.PKG);
+                if (Suggestions.start(host, it)) return;
+            } catch (Exception ignored) { }
+        }
         if (d.sourceItem != null) {
             host.openHeroItem(d.sourceItem);
             return;
