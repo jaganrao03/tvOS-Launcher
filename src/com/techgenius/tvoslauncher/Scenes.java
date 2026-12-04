@@ -1566,7 +1566,7 @@ public final class Scenes {
             // top vignette + soft floor when the composition is the centred Cards home.
             if (cardsHome) {
                 edScrimPaint.setShader(new LinearGradient(0, 0, 0, h,
-                        new int[]{Color.argb(132, 6, 8, 14), Color.argb(16, 6, 8, 14),
+                        new int[]{Color.argb(175, 6, 8, 14), Color.argb(70, 6, 8, 14),
                                 Color.TRANSPARENT, Color.argb(126, 4, 6, 12)},
                         new float[]{0f, 0.24f, 0.58f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawRect(0, 0, w, h, edScrimPaint);
@@ -1630,7 +1630,11 @@ public final class Scenes {
             edClockPaint.setStyle(Paint.Style.FILL);
             edClockPaint.setColor(Color.WHITE);
             edClockPaint.setAlpha(220);
-            if (ls.glassShader != null && ls.glassBaked != null) {
+            if (cardsHome) {
+                // Solid, high-contrast digits: the wallpaper-sampled glass fill blended into the sky.
+                edClockPaint.setShader(null);
+                edClockPaint.setColor(Color.argb(250, 255, 255, 255));
+            } else if (ls.glassShader != null && ls.glassBaked != null) {
                 shaderMatrix.reset();
                 shaderMatrix.setScale((float) w / ls.glassBaked.getWidth(),
                         (float) h / ls.glassBaked.getHeight());
@@ -1641,7 +1645,7 @@ public final class Scenes {
                 edClockPaint.setShader(null);
                 edClockPaint.setColor(Color.argb(135, 230, 240, 255));
             }
-            edClockPaint.setShadowLayer(7f * m.u, 0f, 2f * m.u, Color.argb(130, 0, 0, 0));
+            edClockPaint.setShadowLayer(cardsHome ? 22f * m.u : 7f * m.u, 0f, 3f * m.u, Color.argb(cardsHome ? 190 : 130, 0, 0, 0));
             canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
             edClockPaint.clearShadowLayer();
             edClockPaint.setAlpha(255);
