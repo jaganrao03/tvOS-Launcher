@@ -1215,6 +1215,13 @@ final class SceneHome {
         tr.addView(musicButton(2, () -> MediaWatchService.transport("next")), mc);
         body.addView(tr, trlp);
 
+        // Nothing playing: drop the whole music block (spacer, label, title, hint, transport) and
+        // centre the weather instead. The card is rebuilt when playback starts (see populateCards).
+        if (!live) {
+            for (int i = 1; i < body.getChildCount(); i++) body.getChildAt(i).setVisibility(View.GONE);
+            body.setGravity(Gravity.CENTER_VERTICAL);
+        }
+
         // Tapping the now-playing block opens Music mode (black screen, Jellyfin audio). The rest of
         // the panel still opens the control center.
         Runnable openMusic = () -> {
