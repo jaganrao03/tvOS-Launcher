@@ -1632,7 +1632,7 @@ final class SceneHome {
         FrameLayout layer = new FrameLayout(host);
         // Translucent so the wallpaper reads through: light at the top, deeper under the apps grid.
         layer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x55060810, 0x99060810, 0xCC060810}));
+                new int[]{0xFA060810, 0xFA060810, 0xFA060810}));
         layer.setClickable(true);
 
         ScrollView scroller = new ScrollView(host);
