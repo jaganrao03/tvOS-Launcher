@@ -28,6 +28,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -1501,6 +1502,8 @@ final class SceneHome {
     // ---------------------------------------------------------------- Cards: resume / drawer / transport
 
     private View cardsDrawer;
+    private View drawerFirstApp;
+    private boolean drawerFromDown;
     private View cardAppsTile;
 
     /** Card 1 when there is no watch history: the app used last, so the slot is never blank. */
@@ -1621,6 +1624,10 @@ final class SceneHome {
 
     /** Full app drawer for cards mode, six across. */
     private void showCardsDrawer() {
+        showCardsDrawer(false);
+    }
+
+    private void showCardsDrawer(boolean fromDown) {
         if (cardsDrawer != null) return;
         FrameLayout layer = new FrameLayout(host);
         layer.setBackgroundColor(0xF2070910);
@@ -1637,6 +1644,8 @@ final class SceneHome {
         col.setPadding(dp(38), dp(30), dp(38), dp(28));
         scroller.addView(col, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        View firstShelfItem = buildHomeShelves(col);
 
         TextView head = new TextView(host);
         Ui.textSize(head, 16f);
@@ -1696,10 +1705,162 @@ final class SceneHome {
         overlay.addView(layer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         cardsDrawer = layer;
-        final View target = first != null ? first : cardAppsTile;
+        drawerFirstApp = first;
+        drawerFromDown = fromDown;
+        final View target = fromDown && firstShelfItem != null ? firstShelfItem
+                : first != null ? first : cardAppsTile;
+        layer.setTranslationY(host.screenH);
+        layer.animate().translationY(0).setDuration(260).setInterpolator(MainActivity.LIFT).start();
+        cardsRow.animate().translationY(-dp(60)).alpha(0f).setDuration(220).start();
         layer.post(() -> {
             if (target != null) target.requestFocus();
         });
+    }
+
+    private static boolean isInside(View v, View parent) {
+        android.view.ViewParent p = v.getParent();
+        while (p != null) {
+            if (p == parent) return true;
+            p = p.getParent();
+        }
+        return false;
+    }
+
+    private TextView shelfTitle(String t) {
+        TextView h = new TextView(host);
+        Ui.textSize(h, 13f);
+        h.setTypeface(Ui.font(host, "semibold"));
+        h.setTextColor(0xFFF4F4F6);
+        h.setText(t);
+        return h;
+    }
+
+    private HorizontalScrollView shelfScroller(LinearLayout row) {
+        HorizontalScrollView hs = new HorizontalScrollView(host);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setClipToPadding(false);
+        hs.setClipChildren(false);
+        hs.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return hs;
+    }
+
+    private View focusable(View v) {
+        v.setFocusable(true);
+        v.setClickable(true);
+        final GradientDrawable ring = new GradientDrawable();
+        ring.setCornerRadius(dp(8));
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(Math.max(2, dp(2)), 0xFFFFFFFF);
+        v.setOnFocusChangeListener((x, has) -> {
+            x.setForeground(has ? ring : null);
+            x.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).setDuration(100).start();
+        });
+        return v;
+    }
+
+    /** Continue watching (Nuvio) and Top 10 shelves above the apps grid; returns the first focusable one. */
+    private View buildHomeShelves(LinearLayout col) {
+        View first = null;
+        final int mTop = dp(6);
+
+        List<NuvioNext.Row> nuvio = NuvioNext.load(host);
+        if (!nuvio.isEmpty()) {
+            col.addView(shelfTitle(I18n.s(host, "Continue watching", "İzlemeye devam et")));
+            LinearLayout row = new LinearLayout(host);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (final NuvioNext.Row r : nuvio) {
+                LinearLayout item = new LinearLayout(host);
+                item.setOrientation(LinearLayout.VERTICAL);
+                final ImageView img = new ImageView(host);
+                img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                img.setBackgroundColor(0x33FFFFFF);
+                item.addView(img, new LinearLayout.LayoutParams(dp(150), dp(84)));
+                TextView t = new TextView(host);
+                Ui.textSize(t, 9.5f);
+                t.setTextColor(0xFFF4F4F6);
+                t.setSingleLine(true);
+                t.setEllipsize(TextUtils.TruncateAt.END);
+                t.setText(r.title);
+                TextView sub = new TextView(host);
+                Ui.textSize(sub, 8.5f);
+                sub.setTextColor(0xB0F4F4F6);
+                sub.setSingleLine(true);
+                sub.setEllipsize(TextUtils.TruncateAt.END);
+                int left = r.remainingMin();
+                sub.setText((r.episode != null ? r.episode + " \u00b7 " : "")
+                        + (left > 0 ? left + " min left" + doneBy(left) : "Resume"));
+                item.addView(t, new LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT));
+                item.addView(sub, new LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT));
+                item.setOutlineProvider(host.roundedOutline(new float[]{dp(8)}));
+                focusable(item);
+                item.setOnClickListener(v -> {
+                    try {
+                        Intent it = Intent.parseUri(r.intentUri, Intent.URI_INTENT_SCHEME);
+                        if (it.getPackage() == null && it.getComponent() == null) it.setPackage(NuvioNext.PKG);
+                        if (Suggestions.start(host, it)) return;
+                    } catch (Exception ignored) { }
+                    Intent l = host.getPackageManager().getLeanbackLaunchIntentForPackage(NuvioNext.PKG);
+                    if (l != null) Suggestions.start(host, l);
+                });
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ilp.rightMargin = dp(10);
+                row.addView(item, ilp);
+                if (first == null) first = item;
+                if (r.art != null && r.art.startsWith("http")) {
+                    final String art = r.art;
+                    host.io.execute(() -> {
+                        final Bitmap b = Suggestions.image(host, art, "w300", 300);
+                        if (b != null) host.handler.post(() -> img.setImageBitmap(b));
+                    });
+                }
+            }
+            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            hl.topMargin = mTop;
+            hl.bottomMargin = dp(14);
+            col.addView(shelfScroller(row), hl);
+        }
+
+        List<StreamingActivity.Svc> svcs = StreamingActivity.loadServices(host);
+        int added = 0;
+        for (final StreamingActivity.Svc sv : svcs) {
+            if (sv.provider < 0 || added >= 2) continue;
+            added++;
+            col.addView(shelfTitle("Top 10 on " + sv.name));
+            final LinearLayout row = new LinearLayout(host);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            hl.topMargin = mTop;
+            hl.bottomMargin = dp(14);
+            col.addView(shelfScroller(row), hl);
+            final boolean wantFirst = first == null;
+            host.io.execute(() -> {
+                final List<StreamShelf.Poster> ps = StreamShelf.top10(host, sv);
+                final List<Bitmap> bm = new ArrayList<>();
+                for (StreamShelf.Poster p : ps) bm.add(Suggestions.image(host, "https://image.tmdb.org/t/p/w342" + p.path, "w342", 240));
+                host.handler.post(() -> {
+                    for (int i = 0; i < ps.size(); i++) {
+                        final StreamShelf.Poster p = ps.get(i);
+                        ImageView iv = new ImageView(host);
+                        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        iv.setBackgroundColor(0x33FFFFFF);
+                        if (bm.get(i) != null) iv.setImageBitmap(bm.get(i));
+                        iv.setOutlineProvider(host.roundedOutline(new float[]{dp(8)}));
+                        iv.setClipToOutline(true);
+                        focusable(iv);
+                        iv.setOnClickListener(v -> StreamShelf.openInNuvio(host, p));
+                        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(84), dp(126));
+                        plp.rightMargin = dp(10);
+                        row.addView(iv, plp);
+                        if (wantFirst && i == 0 && drawerFromDown && cardsDrawer != null
+                                && host.getCurrentFocus() == drawerFirstApp) iv.requestFocus();
+                    }
+                });
+            });
+        }
+        return first;
     }
 
     /** Called when Home resumes so a transient drawer never survives a trip into an app. */
@@ -1709,9 +1870,12 @@ final class SceneHome {
 
     private void hideCardsDrawer() {
         if (cardsDrawer == null) return;
-        overlay.removeView(cardsDrawer);
+        final View gone = cardsDrawer;
         cardsDrawer = null;
+        if (cardsRow != null) cardsRow.animate().translationY(0).alpha(1f).setDuration(220).start();
         if (cardAppsTile != null) cardAppsTile.requestFocus();
+        gone.animate().translationY(host.screenH).setDuration(220)
+                .withEndAction(() -> overlay.removeView(gone)).start();
     }
 
     /** Long-press on the now-playing card: open the source app, or skip. */
@@ -3329,7 +3493,21 @@ final class SceneHome {
                     if (!down) hideCardsDrawer();
                     return true;
                 }
+                if (k == KeyEvent.KEYCODE_DPAD_UP) {
+                    View cf = host.getCurrentFocus();
+                    if (cf != null && cf.focusSearch(View.FOCUS_UP) == null) {
+                        if (down) hideCardsDrawer();
+                        return true;
+                    }
+                }
                 return false;
+            }
+            if (k == KeyEvent.KEYCODE_DPAD_DOWN && cardsRow != null) {
+                View cf = host.getCurrentFocus();
+                if (cf != null && isInside(cf, cardsRow) && cf.focusSearch(View.FOCUS_DOWN) == null) {
+                    if (down) showCardsDrawer(true);
+                    return true;
+                }
             }
             if (k == KeyEvent.KEYCODE_BACK) {
                 if (down) {

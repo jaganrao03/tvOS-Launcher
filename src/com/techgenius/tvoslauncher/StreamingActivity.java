@@ -151,7 +151,7 @@ public class StreamingActivity extends Activity {
         services.addAll(loadServices(this));
     }
 
-    private static JSONObject readConfig(Context c) {
+    static JSONObject readConfig(Context c) {
         try {
             File f = new File(c.getExternalFilesDir(null), "streaming.json");
             if (!f.isFile()) return null;
