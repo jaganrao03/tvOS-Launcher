@@ -1644,10 +1644,13 @@ public final class Scenes {
                 BitmapShader wallGlass = new BitmapShader(ls.bg, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 wallGlass.setLocalMatrix(shaderMatrix);
                 edClockPaint.setShader(wallGlass);
+                // Dark wallpapers need a bigger lift or the glass digits sink into the scenery;
+                // bright ones only need a hint so the photo still shows through.
+                float liftBy = 24f + (1f - Math.min(1f, Math.max(0f, clockLum))) * 118f;
                 ColorMatrix lift = new ColorMatrix(new float[]{
-                        1.12f, 0, 0, 0, 34f,
-                        0, 1.12f, 0, 0, 36f,
-                        0, 0, 1.14f, 0, 40f,
+                        1.05f, 0, 0, 0, liftBy,
+                        0, 1.05f, 0, 0, liftBy + 4f,
+                        0, 0, 1.07f, 0, liftBy + 9f,
                         0, 0, 0, 1f, 0});
                 edClockPaint.setColorFilter(new ColorMatrixColorFilter(lift));
             } else if (cardsHome) {
