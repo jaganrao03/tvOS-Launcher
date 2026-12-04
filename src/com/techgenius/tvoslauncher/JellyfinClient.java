@@ -81,6 +81,14 @@ final class JellyfinClient {
         userName = prefs.getString("user_name", null);
     }
 
+    String userId() {
+        return userId;
+    }
+
+    String getJsonBlocking(String path) throws Exception {
+        return raw("GET", path, null, true);
+    }
+
     boolean signedIn() {
         return token != null && !token.isEmpty() && userId != null && !userId.isEmpty();
     }

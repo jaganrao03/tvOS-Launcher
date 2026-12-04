@@ -127,6 +127,16 @@
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode" />
 
+        <!-- Streaming page: service rows + Jellyfin shelf. Additive; the home stays the launcher. -->
+        <activity
+            android:name=".StreamingActivity"
+            android:exported="false"
+            android:label="Streaming"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode" />
+
         <!-- Music mode: black screen, audio keeps playing through the Jellyfin library. -->
         <activity
             android:name=".MusicModeActivity"

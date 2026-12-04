@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
     static final String SETTINGS_KEY = "special:settings";
     static final String PRESENT_KEY = "special:present";
     static final String INPUTS_KEY = "special:inputs";
+    static final String STREAMING_KEY = "special:streaming";
     static final String FOLDER_KEY = "special:folder";
     static final String PREF_ORDER = "order";
     static final String PREF_HIDDEN = "hidden";
@@ -3375,6 +3376,7 @@ public class MainActivity extends Activity {
         inputs = Inputs.list(this);
         if (Inputs.showCard(this) && (!inputs.isEmpty() || ControlPanelOverlay.hasCustomAction(this, ControlPanelOverlay.ACTION_INPUTS))) {
             addInputsEntry();
+            addStreamingEntry();
         }
         for (AppEntry e : all.values()) {
             if (CustomMedia.hasCustomAppIcon(this, e.key, e.pkg)) {
@@ -3457,7 +3459,7 @@ public class MainActivity extends Activity {
     }
 
     int priority(AppEntry e) {
-        if (INPUTS_KEY.equals(e.key)) return -1;
+        if (INPUTS_KEY.equals(e.key) || STREAMING_KEY.equals(e.key)) return -1;
         if (isSettings(e)) return 2000;
         if (PRESENT_KEY.equals(e.key)) return 1999;
         int i = DEFAULT_ORDER.indexOf(e.pkg);
@@ -3489,6 +3491,29 @@ public class MainActivity extends Activity {
         c.drawBitmap(g, (w - g.getWidth()) / 2f, (h - g.getHeight()) / 2f, null);
         e.banner = new BitmapDrawable(getResources(), b);
         e.icon = e.banner;
+        all.put(e.key, e);
+    }
+
+    /** Streaming card: opens the service-rows page (Netflix, Prime ... Top 10, Jellyfin). Additive. */
+    void addStreamingEntry() {
+        AppEntry e = new AppEntry();
+        e.key = STREAMING_KEY;
+        e.pkg = getPackageName();
+        e.defaultLabel = "Streaming";
+        e.label = getCustomAppName(this, e.key, null, e.defaultLabel);
+        e.system = true;
+        e.color = 0xFF3A5BD9;
+        int w = 360, h = 216;
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        p.setShader(new LinearGradient(0, 0, 0, h, 0xFF5B7CFA, 0xFF1F2A6B, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        Bitmap g = Glyphs.get("shelf", (int) (h * 0.55f), Color.WHITE);
+        c.drawBitmap(g, (w - g.getWidth()) / 2f, (h - g.getHeight()) / 2f, null);
+        e.banner = new BitmapDrawable(getResources(), b);
+        e.icon = e.banner;
+        e.launch = new Intent(this, StreamingActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         all.put(e.key, e);
     }
 
