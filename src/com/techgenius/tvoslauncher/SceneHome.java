@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.ColorFilter;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -536,8 +538,12 @@ final class SceneHome {
 
     private void cardsFocus(View view, float radius) {
         view.setDefaultFocusHighlightEnabled(false);
-        GradientDrawable ring = glassRim(radius, 0, 0xFFD8CFFF);
-        view.setOnFocusChangeListener((v, has) -> v.setForeground(has ? ring : null));
+        GradientDrawable ring = glassRim(radius, 0, 0xE6FFFFFF);
+        view.setOnFocusChangeListener((v, has) -> {
+            v.setForeground(has ? ring : null);
+            v.animate().withLayer().scaleX(has ? 1.03f : 1f).scaleY(has ? 1.03f : 1f)
+                    .setDuration(130).setInterpolator(MainActivity.LIFT).start();
+        });
     }
 
     private TextView cardLine(String text, float size, String weight, int color) {
@@ -1342,14 +1348,10 @@ final class SceneHome {
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(iconDp), dp(iconDp));
         final boolean pinnedTile = iconDp == 37;
         FrameLayout iconWell = new FrameLayout(host);
-        if (pinnedTile) {
-            icon.setOutlineProvider(host.roundedOutline(new float[]{dp(8)}));
-            icon.setClipToOutline(true);
-            iconWell.addView(icon, new FrameLayout.LayoutParams(dp(33), dp(33), Gravity.CENTER));
-            tile.addView(iconWell, new LinearLayout.LayoutParams(dp(49), dp(43)));
-        } else {
-            tile.addView(icon, ilp);
-        }
+        icon.setOutlineProvider(host.roundedOutline(new float[]{dp(8)}));
+        icon.setClipToOutline(true);
+        iconWell.addView(icon, new FrameLayout.LayoutParams(dp(iconDp - 4), dp(iconDp - 4), Gravity.CENTER));
+        tile.addView(iconWell, new LinearLayout.LayoutParams(dp(iconDp + 12), dp(iconDp + 6)));
 
         TextView label = new TextView(host);
         Ui.textSize(label, labelSp);
@@ -1365,13 +1367,14 @@ final class SceneHome {
         llp.topMargin = dp(4);
         tile.addView(label, llp);
 
-        GradientDrawable selected = glassRim(11, 0xAF54457F, 0xFFD8CFFF);
+        GradientDrawable selected = glassRim(12, 0x3DFFFFFF, 0xCCFFFFFF);
         tile.setOnFocusChangeListener((v, has) -> {
-            if (pinnedTile) {
-                iconWell.setBackground(has ? selected : null);
-                if (has) cardsLastFocus = v;
-            }
+            if (has) cardsLastFocus = v;
+            iconWell.setBackground(has ? selected : null);
+            tile.animate().withLayer().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f)
+                    .setDuration(140).setInterpolator(MainActivity.LIFT).start();
             label.setTextColor(has ? 0xFFFFFFFF : 0xFFB9C4D7);
+            label.setTypeface(Ui.font(host, has ? "semibold" : "regular"));
         });
         tile.setOnClickListener(v -> {
             if (moreTile) {
@@ -1839,16 +1842,30 @@ final class SceneHome {
     private View focusable(View v) {
         v.setFocusable(true);
         v.setClickable(true);
+        v.setDefaultFocusHighlightEnabled(false);
         final GradientDrawable ring = new GradientDrawable();
-        ring.setCornerRadius(dp(8));
+        ring.setCornerRadius(dp(9));
         ring.setColor(Color.TRANSPARENT);
-        ring.setStroke(Math.max(2, dp(2)), 0xFFFFFFFF);
+        ring.setStroke(Math.max(2, dp(2)), 0xEBFFFFFF);
         v.setOnFocusChangeListener((x, has) -> {
             x.setForeground(has ? ring : null);
-            x.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).setDuration(100).start();
+            x.animate().withLayer()
+                    .scaleX(has ? 1.09f : 1f).scaleY(has ? 1.09f : 1f)
+                    .translationZ(has ? dp(16) : 0)
+                    .setDuration(150).setInterpolator(MainActivity.LIFT).start();
+            if (x instanceof ImageView) {
+                ((ImageView) x).setColorFilter(has ? LIFT_FILTER : null);
+            }
         });
         return v;
     }
+
+    /** Slight luminance lift so the focused poster reads as lit, not outlined. */
+    private static final ColorFilter LIFT_FILTER = new ColorMatrixColorFilter(new float[]{
+            1.08f, 0, 0, 0, 6f,
+            0, 1.08f, 0, 0, 6f,
+            0, 0, 1.08f, 0, 6f,
+            0, 0, 0, 1f, 0});
 
     /** Continue watching (Nuvio) and Top 10 shelves above the apps grid; returns the first focusable one. */
     private View buildHomeShelves(LinearLayout col, ScrollView scroller) {

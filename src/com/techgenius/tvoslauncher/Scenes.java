@@ -777,6 +777,61 @@ public final class Scenes {
          *  between the white glass look and a solid dark one the way iOS does. */
         private Bitmap clockLumBmp;
         private float clockLum = 0.35f;
+        private Bitmap clockFrostBmp;
+        private Bitmap clockFrostSrc;
+
+        /**
+         * Frosted copy of the wallpaper: thumbnail, three box-blur passes, scale back up.
+         * Filling the clock glyphs with this is what makes them read as glass rather than
+         * as white type: you see the scenery's colour and soft shapes through the strokes.
+         */
+        private Bitmap frostedWallpaper(Bitmap src) {
+            if (src == null) return null;
+            if (src == clockFrostSrc && clockFrostBmp != null) return clockFrostBmp;
+            int tw = Math.max(64, src.getWidth() / 16);
+            int th = Math.max(36, src.getHeight() / 16);
+            Bitmap small = Bitmap.createScaledBitmap(src, tw, th, true);
+            int[] px = new int[tw * th];
+            small.getPixels(px, 0, tw, 0, 0, tw, th);
+            int[] tmp = new int[px.length];
+            for (int pass = 0; pass < 3; pass++) {
+                blurH(px, tmp, tw, th, 2);
+                blurV(tmp, px, tw, th, 2);
+            }
+            small.setPixels(px, 0, tw, 0, 0, tw, th);
+            Bitmap big = Bitmap.createScaledBitmap(small, src.getWidth(), src.getHeight(), true);
+            small.recycle();
+            clockFrostSrc = src;
+            clockFrostBmp = big;
+            return big;
+        }
+
+        private static void blurH(int[] src, int[] dst, int w, int h, int r) {
+            for (int y = 0; y < h; y++) {
+                int row = y * w;
+                for (int x = 0; x < w; x++) {
+                    int a = 0, rr = 0, gg = 0, bb = 0, n = 0;
+                    for (int k = -r; k <= r; k++) {
+                        int c = src[row + Math.min(w - 1, Math.max(0, x + k))];
+                        a += c >>> 24; rr += (c >> 16) & 0xFF; gg += (c >> 8) & 0xFF; bb += c & 0xFF; n++;
+                    }
+                    dst[row + x] = (a / n) << 24 | (rr / n) << 16 | (gg / n) << 8 | bb / n;
+                }
+            }
+        }
+
+        private static void blurV(int[] src, int[] dst, int w, int h, int r) {
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int a = 0, rr = 0, gg = 0, bb = 0, n = 0;
+                    for (int k = -r; k <= r; k++) {
+                        int c = src[Math.min(h - 1, Math.max(0, y + k)) * w + x];
+                        a += c >>> 24; rr += (c >> 16) & 0xFF; gg += (c >> 8) & 0xFF; bb += c & 0xFF; n++;
+                    }
+                    dst[y * w + x] = (a / n) << 24 | (rr / n) << 16 | (gg / n) << 8 | bb / n;
+                }
+            }
+        }
         /** 0 on dark artwork .. 1 on bright artwork; drives the clock scrim and drop shadow. */
         private float clockBrightness = 0f;
         /**
@@ -1641,16 +1696,20 @@ public final class Scenes {
                 edClockPaint.setAlpha(255);
                 shaderMatrix.reset();
                 shaderMatrix.setScale((float) w / ls.bg.getWidth(), (float) h / ls.bg.getHeight());
-                BitmapShader wallGlass = new BitmapShader(ls.bg, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                Bitmap frosted = frostedWallpaper(ls.bg);
+                Bitmap source = frosted != null ? frosted : ls.bg;
+                shaderMatrix.reset();
+                shaderMatrix.setScale((float) w / source.getWidth(), (float) h / source.getHeight());
+                BitmapShader wallGlass = new BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 wallGlass.setLocalMatrix(shaderMatrix);
                 edClockPaint.setShader(wallGlass);
-                // Dark wallpapers need a bigger lift or the glass digits sink into the scenery;
-                // bright ones only need a hint so the photo still shows through.
-                float liftBy = 24f + (1f - Math.min(1f, Math.max(0f, clockLum))) * 118f;
+                // Frost milks the photo toward white; dark scenes get a bigger lift so the
+                // digits never dissolve into the scenery.
+                float liftBy = 46f + (1f - Math.min(1f, Math.max(0f, clockLum))) * 116f;
                 ColorMatrix lift = new ColorMatrix(new float[]{
-                        1.05f, 0, 0, 0, liftBy,
-                        0, 1.05f, 0, 0, liftBy + 4f,
-                        0, 0, 1.07f, 0, liftBy + 9f,
+                        0.94f, 0, 0, 0, liftBy,
+                        0, 0.94f, 0, 0, liftBy + 3f,
+                        0, 0, 0.96f, 0, liftBy + 8f,
                         0, 0, 0, 1f, 0});
                 edClockPaint.setColorFilter(new ColorMatrixColorFilter(lift));
             } else if (cardsHome) {
@@ -1669,7 +1728,7 @@ public final class Scenes {
                 edClockPaint.setShader(null);
                 edClockPaint.setColor(Color.argb(135, 230, 240, 255));
             }
-            if (cardsHome) edClockPaint.setShadowLayer(14f * m.u, 0f, 2f * m.u, 0x4D000000);
+            if (cardsHome) edClockPaint.setShadowLayer(22f * m.u, 0f, 4f * m.u, 0x59000000);
             else edClockPaint.setShadowLayer(7f * m.u, 0f, 3f * m.u, 0x82000000);
             canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
             edClockPaint.clearShadowLayer();
@@ -1680,13 +1739,14 @@ public final class Scenes {
             if (cardsHome) {
                 // Specular sheen across the top of the glyphs, then a thin lit edge.
                 edClockPaint.setShader(new LinearGradient(0, glassTop, 0, clockBaseline + edClockInk.bottom,
-                        new int[]{Color.argb(120, 255, 255, 255), Color.argb(24, 255, 255, 255), Color.argb(0, 255, 255, 255)},
-                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                        new int[]{Color.argb(170, 255, 255, 255), Color.argb(40, 255, 255, 255),
+                                Color.argb(0, 255, 255, 255), Color.argb(46, 12, 16, 26)},
+                        new float[]{0f, 0.42f, 0.72f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
                 edClockPaint.setStyle(Paint.Style.STROKE);
-                edClockPaint.setStrokeWidth(Math.max(1f, 0.6f * m.u));
+                edClockPaint.setStrokeWidth(Math.max(1f, 1.1f * m.u));
                 edClockPaint.setShader(new LinearGradient(0, glassTop, 0, clockBaseline,
-                        new int[]{Color.argb(150, 255, 255, 255), Color.argb(30, 255, 255, 255)},
+                        new int[]{Color.argb(225, 255, 255, 255), Color.argb(90, 240, 246, 255)},
                         null, Shader.TileMode.CLAMP));
                 canvas.drawText(clockText, clockX, clockBaseline, edClockPaint);
                 edClockPaint.setStyle(Paint.Style.FILL);
