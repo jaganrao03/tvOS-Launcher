@@ -489,14 +489,19 @@ final class SceneHome {
     private final List<View> cardServices = new ArrayList<>();
 
     private String lastCardsSig = "";
+    private String lastNowSig = "";
 
     /** Notices a session starting or stopping while home is already on screen. */
     private final Runnable cardsPoll = new Runnable() {
         @Override public void run() {
             if (!cards || cardsRow == null || !cardsRow.isAttachedToWindow()) return;
+            // Watch title *and* transport state: a pause, resume or track change does not
+            // flip live(), so comparing only that left the play/pause glyph stale.
             MediaWatchService.Now n = MediaWatchService.nowPlaying();
             boolean live = n != null && n.live();
-            if (live != (cardNow != null)) {
+            String sig = live ? n.title + "#" + n.playing : "";
+            if (!sig.equals(lastNowSig) || live != (cardNow != null)) {
+                lastNowSig = sig;
                 lastCardsSig = "";
                 reloadCards();
             }
