@@ -6,7 +6,7 @@ final class ContinuePolicy {
             "(?i)\\.(3gp|asf|avi|flv|m2ts|m4v|mkv|mov|mp4|mpeg|mpg|ogv|ts|vob|webm|wmv)$");
 
     /** Don't infer that a VLC session is audio just because its metadata is sparse. */
-    static boolean excludeAudio(String pkg, String mediaUri, String title) {
+    static boolean excludeAudio(String pkg, String mediaUri, String title, String artist) {
         if (!"org.videolan.vlc".equals(pkg)) return false;
         if (mediaUri != null && !mediaUri.isEmpty()) {
             try {
@@ -22,8 +22,20 @@ final class ContinuePolicy {
                 }
             } catch (java.net.URISyntaxException ignored) { }
         }
-        // VLC TV often omits MEDIA_URI but supplies the filename for untagged audio.
-        return title != null && AUDIO_FILE.matcher(title.trim()).find();
+        // VLC TV often omits MEDIA_URI and strips the filename extension. VLC's
+        // MediaUtils.getMediaArtist returns an empty string for known video, and
+        // an artist (including a localized fallback) for ordinary local audio.
+        if (title != null) {
+            if (AUDIO_FILE.matcher(title.trim()).find()) return true;
+            if (VIDEO_FILE.matcher(title.trim()).find()) return false;
+        }
+        return artist != null && !artist.trim().isEmpty();
+    }
+
+    static boolean excludeStoredAudio(String pkg, String link, String title, String subtitle) {
+        // Legacy rows didn't retain the artist field separately. Match only the
+        // observed VLC fallback, not arbitrary subtitles that might be video albums.
+        return excludeAudio(pkg, link, title, "Unknown Artist".equals(subtitle) ? subtitle : "");
     }
 
     static boolean suppressed(long dismissedPosition, long rawPosition, boolean playing, boolean newWatch) {

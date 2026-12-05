@@ -960,6 +960,7 @@ public class SettingsActivity extends Activity {
                     Profiles.homePrefs(this).edit()
                             .remove(MainActivity.PREF_ORDER)
                             .remove(MainActivity.PREF_OTHER)
+                            .remove(MainActivity.PREF_PINNED_OVERRIDES)
                             .remove("placement_defaults_v2")
                             .remove(MainActivity.PREF_HIDDEN)
                             .apply();
@@ -1185,19 +1186,23 @@ public class SettingsActivity extends Activity {
         });
 
         r.setOnLongClickListener(view -> {
-            Set<String> hidden = new HashSet<>(Profiles.homePrefs(this).getStringSet(MainActivity.PREF_HIDDEN, Collections.emptySet()));
-            Set<String> other = new HashSet<>(Profiles.homePrefs(this).getStringSet(MainActivity.PREF_OTHER, Collections.emptySet()));
+            android.content.SharedPreferences home = Profiles.homePrefs(this);
+            Set<String> hidden = new HashSet<>(home.getStringSet(MainActivity.PREF_HIDDEN, Collections.emptySet()));
+            Set<String> other = new HashSet<>(home.getStringSet(MainActivity.PREF_OTHER, Collections.emptySet()));
+            Set<String> pinned = new HashSet<>(home.getStringSet(MainActivity.PREF_PINNED_OVERRIDES, Collections.emptySet()));
             if (item.key != null) {
                 hidden.remove(item.key);
                 other.remove(item.key);
+                pinned.add(item.key);
             }
             if (item.pkg != null) {
                 hidden.remove(item.pkg);
                 other.remove(item.pkg);
             }
-            Profiles.homePrefs(this).edit()
+            home.edit()
                     .putStringSet(MainActivity.PREF_HIDDEN, hidden)
                     .putStringSet(MainActivity.PREF_OTHER, other)
+                    .putStringSet(MainActivity.PREF_PINNED_OVERRIDES, pinned)
                     .apply();
             rebuildMainRows();
             showStatusMsg(tr(item.label + " restored to Home Screen.", item.label + " Ana Ekran'a geri yüklendi."));

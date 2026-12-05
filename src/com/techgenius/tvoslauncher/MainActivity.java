@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
     static final String PREF_ORDER = "order";
     static final String PREF_HIDDEN = "hidden";
     static final String PREF_OTHER = "other_apps";
+    static final String PREF_PINNED_OVERRIDES = "pinned_overrides";
     static final String TV_SETTINGS = "com.android.tv.settings";
 
     /** Packages placed first (in this order) until the user rearranges the grid. */
@@ -116,7 +117,7 @@ public class MainActivity extends Activity {
             "com.gathin.photodream",
             "ch.protonvpn.android");
 
-    /** Utilities that belong in Other Apps rather than eating dock space, whatever the prefs say. */
+    /** Utilities that default to Other Apps unless the user explicitly pins them. */
     static final List<String> ALWAYS_OTHER = Arrays.asList(
             "app.fluffy",
             "app.flicky",
@@ -510,7 +511,8 @@ public class MainActivity extends Activity {
             if (wasReturningFromSettings || sceneHome.dockTiles.isEmpty()) {
                 sceneHome.rebuildDock();
             }
-            if (pickerLayer == null && menuLayer == null && !sceneHome.isSheetOpen()) {
+            if (pickerLayer == null && menuLayer == null && !sceneHome.isSheetOpen()
+                    && !sceneHome.restoreReturningService()) {
                 sceneHome.focusDock(sceneHome.focusedDockIdx);
             }
         } else {
@@ -3400,16 +3402,14 @@ public class MainActivity extends Activity {
             other = new HashSet<>(prefs.contains(PREF_OTHER) ? other : DEFAULT_OTHER);
             prefs.edit().putBoolean("placement_defaults_v2", true).apply();
         }
-        // ALWAYS_OTHER is re-applied every load (not just first-run) so future
-        // additions take effect even on devices with an existing placement_defaults_v2.
-        other = new HashSet<>(other);
-        other.addAll(ALWAYS_OTHER); // Utilities are defaults, not an unbreakable restriction.
+        Set<String> pinned = prefs.getStringSet(PREF_PINNED_OVERRIDES, Collections.emptySet());
         prefs.edit().putStringSet(PREF_HIDDEN, hidden).putStringSet(PREF_OTHER, other).apply();
         Map<String, AppEntry> pool = new LinkedHashMap<>();
         for (AppEntry e : all.values()) {
             if (hidden.contains(e.key) || (e.pkg != null && hidden.contains(e.pkg))) {
                 hiddenApps.add(e);
-            } else if (other.contains(e.key) || (e.pkg != null && other.contains(e.pkg))) {
+            } else if (other.contains(e.key) || (!pinned.contains(e.key) && e.pkg != null
+                    && (other.contains(e.pkg) || ALWAYS_OTHER.contains(e.pkg)))) {
                 otherApps.add(e);
             } else {
                 pool.put(e.key, e);
@@ -3625,17 +3625,21 @@ public class MainActivity extends Activity {
         if (a == null) return;
         Set<String> other = new HashSet<>(prefs.getStringSet(PREF_OTHER, Collections.emptySet()));
         Set<String> hidden = new HashSet<>(prefs.getStringSet(PREF_HIDDEN, Collections.emptySet()));
+        Set<String> pinned = new HashSet<>(prefs.getStringSet(PREF_PINNED_OVERRIDES, Collections.emptySet()));
         if (toOther) {
+            pinned.remove(a.key);
             other.add(a.key);
             hidden.remove(a.key);
             if (a.pkg != null) hidden.remove(a.pkg);
         } else {
+            pinned.add(a.key);
             other.remove(a.key);
             if (a.pkg != null) other.remove(a.pkg);
             hidden.remove(a.key);
             if (a.pkg != null) hidden.remove(a.pkg);
         }
-        prefs.edit().putStringSet(PREF_OTHER, other).putStringSet(PREF_HIDDEN, hidden).apply();
+        prefs.edit().putStringSet(PREF_OTHER, other).putStringSet(PREF_HIDDEN, hidden)
+                .putStringSet(PREF_PINNED_OVERRIDES, pinned).apply();
         int i = focusedIndex;
         loadApps();
         if (!toOther) {
@@ -3679,17 +3683,21 @@ public class MainActivity extends Activity {
         if (a == null) return;
         Set<String> hidden = new HashSet<>(prefs.getStringSet(PREF_HIDDEN, Collections.emptySet()));
         Set<String> other = new HashSet<>(prefs.getStringSet(PREF_OTHER, Collections.emptySet()));
+        Set<String> pinned = new HashSet<>(prefs.getStringSet(PREF_PINNED_OVERRIDES, Collections.emptySet()));
         if (hide) {
+            pinned.remove(a.key);
             hidden.add(a.key);
             other.remove(a.key);
             if (a.pkg != null) other.remove(a.pkg);
         } else {
+            pinned.add(a.key);
             hidden.remove(a.key);
             if (a.pkg != null) hidden.remove(a.pkg);
             other.remove(a.key);
             if (a.pkg != null) other.remove(a.pkg);
         }
-        prefs.edit().putStringSet(PREF_HIDDEN, hidden).putStringSet(PREF_OTHER, other).apply();
+        prefs.edit().putStringSet(PREF_HIDDEN, hidden).putStringSet(PREF_OTHER, other)
+                .putStringSet(PREF_PINNED_OVERRIDES, pinned).apply();
         int i = focusedIndex;
         loadApps();
         if (folderMode && otherApps.isEmpty()) folderMode = false;
@@ -4740,6 +4748,7 @@ public class MainActivity extends Activity {
         layer.addView(shade, new FrameLayout.LayoutParams(screenW * 3 / 5, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
 
         WeatherView panel = new WeatherView(this, true, unit);
+        panel.setContentDescription(I18n.s(this, "Weather details", "Hava durumu ayrıntıları"));
         LiquidGlass glass = new LiquidGlass(dp(26), 0x33000000, glassSource, screenW, screenH, unit).adaptive();
         glass.lens = dp(7);
         panel.setBackground(glass);

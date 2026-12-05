@@ -17,7 +17,7 @@ final class BackupFormat {
         return bytes;
     }
     static final Set<String> KEYS = new HashSet<>(Arrays.asList(
-            "order", "hidden", "other_apps", "placement_defaults_v2", "wallpaper", "edge_glow",
+            "order", "hidden", "other_apps", "pinned_overrides", "placement_defaults_v2", "wallpaper", "edge_glow",
             "last_classic_idx", "shelf_mode", "cw_enabled", "idle_sec", "wall_scale", "scene",
             "cw_hidden_sources", "cw_retention_days", "home_weather_shortcut", "shelf", "search_recent", "asked_default_home"));
     static void require(boolean b) { if (!b) throw new IllegalArgumentException("Invalid or unsupported backup data"); }
@@ -55,7 +55,7 @@ final class BackupFormat {
             }
             // Enforce the consumer's type, not just the serialized type.
             if (Arrays.asList("order","wallpaper","shelf_mode","scene","shelf","search_recent").contains(k)) require(v instanceof String);
-            if (Arrays.asList("hidden","other_apps","cw_hidden_sources").contains(k)) require(v instanceof Set);
+            if (Arrays.asList("hidden","other_apps","pinned_overrides","cw_hidden_sources").contains(k)) require(v instanceof Set);
             if (Arrays.asList("placement_defaults_v2","cw_enabled","home_weather_shortcut","asked_default_home").contains(k)) require(v instanceof Boolean);
             if (Arrays.asList("edge_glow","last_classic_idx","cw_retention_days","idle_sec").contains(k)) require(v instanceof Integer);
             if(k.equals("wall_scale")) require(v instanceof Float);

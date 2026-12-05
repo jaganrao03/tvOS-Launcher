@@ -27,10 +27,49 @@ class DockPlacementTests(unittest.TestCase):
         self.assertIn('Glyphs.get("input_dock", inputGlyphSize, 0xEBF4F4F6)', scene)
         self.assertIn('Math.round(dp(22) * scale)', scene)
         self.assertRegex(glyphs, r'case "input_dock":\s*p.setStrokeWidth\(s \* 0\.06f\);')
-        self.assertIn('if (isGear || isMore || isInputs)', scene)
+
         self.assertIn('.translationZ(isGear || isMore || isInputs ? 0f : dp(12))', scene)
         self.assertIn('focusRing.setStroke(dp(2.2f), Color.WHITE)', scene)
         self.assertIn('.scaleX(1.20f).scaleY(1.20f)', scene)
+
+    def test_cards_dock_keeps_jellyfin_without_displacing_existing_apps(self):
+        scene = (SRC / 'SceneHome.java').read_text()
+        dock = method(scene, 'private List<MainActivity.AppEntry> cardAppEntries()')
+        jellyfin = method(scene, 'private MainActivity.AppEntry dockJellyfin()') if 'private MainActivity.AppEntry dockJellyfin()' in scene else ''
+        java = '''import java.util.*;
+public class CardsDockHarness {
+static final String GEAR_KEY="gear", MORE_KEY="more";
+static class MainActivity {
+ static final String INPUTS_KEY="inputs";
+ List<AppEntry> apps=new ArrayList<>();
+ static class AppEntry {String key,pkg,label;}
+}
+static class I18n {static String s(Object host,String en,String tr){return en;}}
+MainActivity host=new MainActivity();
+static MainActivity.AppEntry app(String key,String pkg){MainActivity.AppEntry a=new MainActivity.AppEntry();a.key=key;a.pkg=pkg;return a;}
+DOCK_METHOD
+JELLYFIN_METHOD
+public static void main(String[] args){
+ CardsDockHarness h=new CardsDockHarness();
+ h.host.apps.add(app("inputs",null));
+ for(int i=0;i<10;i++)h.host.apps.add(app("app"+i,"pkg"+i));
+ List<MainActivity.AppEntry> original=h.cardAppEntries();
+ MainActivity.AppEntry jf=app("jf","org.jellyfin.androidtv");
+ for(int pos:new int[]{1,10}){
+  h.host.apps.add(pos,jf);
+  List<MainActivity.AppEntry> result=h.cardAppEntries();
+  if(result.size()!=10||result.get(8)!=jf||!"more".equals(result.get(9).key))throw new AssertionError("Jellyfin belongs before All Apps");
+  if(!result.subList(0,8).equals(original.subList(0,8)))throw new AssertionError("Existing dock apps must keep their order and slots");
+  h.host.apps.remove(jf);
+ }
+ if(original.size()!=9||h.cardAppEntries().contains(jf))throw new AssertionError("Absent or unpinned Jellyfin must not be added");
+}}
+'''.replace('DOCK_METHOD', dock).replace('JELLYFIN_METHOD', jellyfin)
+        with tempfile.TemporaryDirectory(prefix='cards-dock-') as work:
+            tmp = pathlib.Path(work)
+            (tmp / 'CardsDockHarness.java').write_text(java)
+            subprocess.run(['javac', str(tmp / 'CardsDockHarness.java')], check=True, cwd=tmp)
+            subprocess.run(['java', '-cp', str(tmp), 'CardsDockHarness'], check=True, cwd=tmp)
 
     def test_real_placement_logic(self):
         src = (SRC / 'MainActivity.java').read_text()
@@ -58,14 +97,15 @@ public static void main(String[] args){
  h.setOtherApp(a,true);check(h.otherApps.contains(a),"move back to Other Apps");h.setOtherApp(a,false);check(h.apps.contains(a),"repin after moving back");
  Entry hidden=new Entry(DEFAULT_HIDDEN.get(0));h.all.put(hidden.key,hidden);h.loadApps();check(h.hiddenApps.contains(hidden),"first-run hidden defaults");
  h.prefs.edit().putStringSet(PREF_HIDDEN,Collections.emptySet()).apply();h.loadApps();check(!h.hiddenApps.contains(hidden),"explicit empty hidden set survives reload");
- h.prefs.m.remove("placement_defaults_v2");h.prefs.m.remove(PREF_OTHER);h.loadApps();check(h.otherApps.contains(a),"reset restores default utility placement");
+ h.prefs.m.remove("placement_defaults_v2");h.prefs.m.remove(PREF_OTHER);h.prefs.m.remove(PREF_PINNED_OVERRIDES);h.loadApps();check(h.otherApps.contains(a),"reset restores default utility placement");
  System.out.println(assertions+" placement assertions passed");
 }}
 '''.replace('CONSTANTS', constants).replace('PLACEMENT', placement.replace('AppEntry', 'Entry')).replace('ACTUAL', actual.replace('AppEntry', 'Entry'))
-        tmp = pathlib.Path(tempfile.mkdtemp(prefix='dock-regression-'))
-        (tmp / 'PlacementHarness.java').write_text(java)
-        subprocess.run(['javac', str(tmp / 'PlacementHarness.java')], check=True, cwd=tmp)
-        subprocess.run(['java', '-cp', str(tmp), 'PlacementHarness'], check=True, cwd=tmp)
+        with tempfile.TemporaryDirectory(prefix='dock-regression-') as work:
+            tmp = pathlib.Path(work)
+            (tmp / 'PlacementHarness.java').write_text(java)
+            subprocess.run(['javac', str(tmp / 'PlacementHarness.java')], check=True, cwd=tmp)
+            subprocess.run(['java', '-cp', str(tmp), 'PlacementHarness'], check=True, cwd=tmp)
 
 
 if __name__ == '__main__':

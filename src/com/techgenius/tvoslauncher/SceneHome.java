@@ -26,6 +26,7 @@ import android.net.Uri;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.LruCache;
+import android.view.FocusFinder;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -486,25 +487,21 @@ final class SceneHome {
     // ------------------------------------------------------------------ Cards Home
     WeatherView cardsWeatherView;
     private LinearLayout cardsDock;
+    private LinearLayout compactModules;
+    private TextView compactMusicTitle;
+    private FrameLayout compactMusicToggle;
     private final List<View> cardServices = new ArrayList<>();
 
     private String lastCardsSig = "";
     private String lastNowSig = "";
+    private String lastCompactWatchSig;
+    private Integer returningService;
 
-    /** Notices a session starting or stopping while home is already on screen. */
+    /** Update transport without replacing the dock, services, or the focused transport button. */
     private final Runnable cardsPoll = new Runnable() {
         @Override public void run() {
             if (!cards || cardsRow == null || !cardsRow.isAttachedToWindow()) return;
-            // Watch title *and* transport state: a pause, resume or track change does not
-            // flip live(), so comparing only that left the play/pause glyph stale.
-            MediaWatchService.Now n = MediaWatchService.nowPlaying();
-            boolean live = n != null && n.live();
-            String sig = live ? n.title + "#" + n.playing : "";
-            if (!sig.equals(lastNowSig) || live != (cardNow != null)) {
-                lastNowSig = sig;
-                lastCardsSig = "";
-                reloadCards();
-            }
+            if (host.resumed) updateCompactMusic();
             host.handler.postDelayed(this, 4000);
         }
     };
@@ -608,8 +605,10 @@ final class SceneHome {
         tile.setOnClickListener(v -> {
             Intent it = new Intent(host, StreamingActivity.class);
             it.putExtra("svc", index);
+            returningService = svc.provider;
             host.startActivity(it);
         });
+        tile.setTag(svc.provider);
         return tile;
     }
 
@@ -624,6 +623,7 @@ final class SceneHome {
     }
 
     private void reloadCards() {
+        updateCompactMusic();
         host.io.execute(() -> {
             List<WatchCardData> list = host.cwEnabled() ? loadWatchCards() : new ArrayList<>();
             host.handler.post(() -> populateCards(list));
@@ -632,27 +632,41 @@ final class SceneHome {
 
     private void populateCards(List<WatchCardData> list) {
         if (cardsRow == null) return;
+        WatchCardData watch = list.isEmpty() ? null : list.get(0);
+        String watchSig = watch == null ? "" : watch.key + "|" + watch.title + "|" + watch.progress;
         StringBuilder sb = new StringBuilder();
-        for (WatchCardData c : list) {
-            sb.append(c.key).append('|').append(c.title).append('|').append(c.progress).append(';');
-        }
-        sb.append("apps=").append(cardAppEntries().size());
-        MediaWatchService.Now np = MediaWatchService.nowPlaying();
-        boolean nowLive = np != null && np.live();
-        if (nowLive) sb.append("|now=").append(np.title).append('#').append(np.playing);
+        List<MainActivity.AppEntry> apps = cardAppEntries();
+        sb.append("apps=");
+        for (MainActivity.AppEntry app : apps) sb.append(app.key).append('|').append(app.label).append(';');
         String sig = sb.toString();
-        if (sig.equals(lastCardsSig) && cardWatch != null) return;
+        if (sig.equals(lastCardsSig) && cardWatch != null) {
+            if (!watchSig.equals(lastCompactWatchSig)) {
+                lastCompactWatchSig = watchSig;
+                bindCompactWatch((LinearLayout) cardWatch, watch);
+            }
+            return;
+        }
         lastCardsSig = sig;
+        lastCompactWatchSig = watchSig;
 
+        View focus = host.getCurrentFocus();
+        Object dockKey = cardAppTiles.contains(cardsLastFocus) ? cardsLastFocus.getTag() : null;
+        Object returnKey = cardAppTiles.contains(drawerReturnFocus) ? drawerReturnFocus.getTag() : null;
+        int serviceIndex = cardServices.indexOf(focus);
+        int musicIndex = isInside(focus, cardNow) ? ((LinearLayout) cardNow).indexOfChild(focus) : -1;
+        boolean watchFocused = cardWatch != null && focus == cardWatch;
+        boolean weatherFocused = cardMid != null && focus == cardMid;
+        boolean dockFocused = cardAppTiles.contains(focus);
         cardsRow.removeAllViews();
         cardAppTiles.clear();
         cardItems.clear();
 
-        cardWatch = buildCompactWatch(list.isEmpty() ? null : list.get(0));
+        cardWatch = buildCompactWatch(watch);
         cardMid = buildCompactWeather();
-        cardNow = nowLive ? buildCompactMusic(np) : null;
+        cardNow = null;
+        lastNowSig = "";
 
-        LinearLayout modules = new LinearLayout(host);
+        LinearLayout modules = compactModules = new LinearLayout(host);
         modules.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         cardsRow.addView(modules, new LinearLayout.LayoutParams(-1, dp(51)));
         int moduleWidth = Math.max(1, host.screenW - dp(88));
@@ -660,11 +674,7 @@ final class SceneHome {
         LinearLayout.LayoutParams weather = new LinearLayout.LayoutParams(Math.round(moduleWidth * .182f), -1);
         weather.leftMargin = dp(9);
         modules.addView(cardMid, weather);
-        if (cardNow != null) {
-            LinearLayout.LayoutParams media = new LinearLayout.LayoutParams(Math.round(moduleWidth * .278f), -1);
-            media.leftMargin = dp(9);
-            modules.addView(cardNow, media);
-        }
+        updateCompactMusic();
 
         List<StreamingActivity.Svc> services = StreamingActivity.loadServices(host);
         cardServices.clear();
@@ -695,8 +705,10 @@ final class SceneHome {
         cardsDock.setClipChildren(false);
         cardsGlass(cardsDock, 13.5f, 0x72131C2C);
         cardsRow.addView(cardsDock, new LinearLayout.LayoutParams(-1, dp(71)));
-        for (MainActivity.AppEntry app : cardAppEntries()) {
-            cardsDock.addView(buildAppTile(app, 37, 10f), new LinearLayout.LayoutParams(0, -1, 1f));
+        for (MainActivity.AppEntry app : apps) {
+            View tile = buildAppTile(app, 37, 10f);
+            tile.setTag(app.key);
+            cardsDock.addView(tile, new LinearLayout.LayoutParams(0, -1, 1f));
         }
         TextView discover = cardLine(I18n.s(host, "⌄  Discover", "⌄  Keşfet"), 10f, "medium", 0xFFBECADE);
         discover.setGravity(Gravity.CENTER);
@@ -705,10 +717,21 @@ final class SceneHome {
         hint.topMargin = dp(5);
         cardsRow.addView(discover, hint);
 
-        cardsLastFocus = cardsDock.getChildCount() > 1 ? cardsDock.getChildAt(1) : cardWatch;
+        View previousDock = dockKey != null ? cardsDock.findViewWithTag(dockKey) : null;
+        cardsLastFocus = previousDock != null ? previousDock : cardsDock.getChildCount() > 1 ? cardsDock.getChildAt(1) : cardWatch;
+        if (returnKey != null) drawerReturnFocus = cardsDock.findViewWithTag(returnKey);
+        if (cardsDrawer == null) {
+            View restore = null;
+            if (watchFocused) restore = cardWatch;
+            else if (weatherFocused) restore = cardMid;
+            else if (dockFocused) restore = cardsLastFocus;
+            else if (serviceIndex >= 0 && serviceIndex < cardServices.size()) restore = cardServices.get(serviceIndex);
+            else if (musicIndex >= 0) restore = cardNow == null ? cardMid : ((LinearLayout) cardNow).getChildAt(musicIndex);
+            if (restore != null) restore.requestFocus();
+        }
         cardsRow.post(() -> {
             View f = host.getCurrentFocus();
-            if (f == null || f == whoBar) focusCardsPrimary();
+            if (cardsDrawer == null && (f == null || f == whoBar)) focusCardsPrimary();
         });
     }
 
@@ -719,6 +742,13 @@ final class SceneHome {
         cardsGlass(tile, 11, 0x96101723);
         cardsFocus(tile, 11);
         tile.setFocusable(true);
+        bindCompactWatch(tile, item);
+        return tile;
+    }
+
+    /** Refresh only the contents of the focusable tile; its siblings are not media views. */
+    private void bindCompactWatch(LinearLayout tile, WatchCardData item) {
+        tile.removeAllViews();
         ImageView art = new ImageView(host);
         art.setScaleType(ImageView.ScaleType.CENTER_CROP);
         art.setOutlineProvider(host.roundedOutline(new float[]{dp(8)}));
@@ -755,11 +785,11 @@ final class SceneHome {
             if (item == null) openAppByPackage("com.nuvio.tv", v);
             else openWatchCard(item);
         });
-        if (item != null) tile.setOnLongClickListener(v -> {
+        tile.setOnLongClickListener(item == null ? null : v -> {
             showWatchCardMenu(v, item);
             return true;
         });
-        return tile;
+        tile.setLongClickable(item != null);
     }
 
     private View buildCompactWeather() {
@@ -773,15 +803,51 @@ final class SceneHome {
         return cardsWeatherView;
     }
 
+    private void updateCompactMusic() {
+        if (compactModules == null) return;
+        MediaWatchService.Now now = MediaWatchService.nowPlaying();
+        if (now == null || !now.live()) {
+            if (cardNow != null) {
+                if (cardNow.hasFocus()) cardMid.requestFocus();
+                compactModules.removeView(cardNow);
+                cardNow = null;
+                compactMusicTitle = null;
+                compactMusicToggle = null;
+            }
+            lastNowSig = "";
+            return;
+        }
+        String sig = now.title + "#" + now.playing;
+        if (cardNow != null && sig.equals(lastNowSig)) return;
+        lastNowSig = sig;
+        if (cardNow == null) {
+            cardNow = buildCompactMusic(now);
+            LinearLayout.LayoutParams media = new LinearLayout.LayoutParams(
+                    Math.round(Math.max(1, host.screenW - dp(88)) * .278f), -1);
+            media.leftMargin = dp(9);
+            compactModules.addView(cardNow, media);
+        }
+        compactMusicTitle.setText(now.title);
+        TpIcon icon = (TpIcon) compactMusicToggle.getChildAt(0);
+        icon.kind = now.playing ? 3 : 1;
+        icon.invalidate();
+        compactMusicToggle.setContentDescription(now.playing ? I18n.s(host, "Pause", "Duraklat")
+                : I18n.s(host, "Play", "Oynat"));
+    }
+
     private View buildCompactMusic(MediaWatchService.Now now) {
         LinearLayout tile = new LinearLayout(host);
         tile.setGravity(Gravity.CENTER_VERTICAL);
         tile.setPadding(dp(10), 0, dp(7), 0);
         cardsGlass(tile, 11, 0x96101723);
-        TextView title = cardLine(now.title, 11f, "semibold", 0xFFF4F8FF);
+        TextView title = compactMusicTitle = cardLine(now.title, 11f, "semibold", 0xFFF4F8FF);
         tile.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         tile.addView(musicButton(0, () -> MediaWatchService.transport("prev")), new LinearLayout.LayoutParams(dp(28), dp(28)));
-        tile.addView(musicButton(now.playing ? 3 : 1, () -> MediaWatchService.transport("toggle")), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        compactMusicToggle = musicButton(now.playing ? 3 : 1, () -> {
+            MediaWatchService.transport("toggle");
+            host.handler.postDelayed(this::updateCompactMusic, 400);
+        });
+        tile.addView(compactMusicToggle, new LinearLayout.LayoutParams(dp(28), dp(28)));
         tile.addView(musicButton(2, () -> MediaWatchService.transport("next")), new LinearLayout.LayoutParams(dp(28), dp(28)));
         return tile;
     }
@@ -1265,10 +1331,12 @@ final class SceneHome {
     }
 
     /** Round transport button. */
-    private View musicButton(int kind, Runnable action) {
+    private FrameLayout musicButton(int kind, Runnable action) {
         FrameLayout b = new FrameLayout(host);
         b.setFocusable(true);
         b.setClickable(true);
+        if (kind == 0) b.setContentDescription(I18n.s(host, "Previous", "Önceki"));
+        if (kind == 2) b.setContentDescription(I18n.s(host, "Next", "Sonraki"));
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
         bg.setColor(0x26FFFFFF);
@@ -1286,7 +1354,7 @@ final class SceneHome {
 
     /** Transport glyph drawn in code so it never depends on an emoji font. */
     private static final class TpIcon extends View {
-        private final int kind;
+        private int kind;
 
         TpIcon(Context c, int kind) {
             super(c);
@@ -1350,7 +1418,6 @@ final class SceneHome {
         } else {
             icon.setImageBitmap(Glyphs.get("apps", dp(iconDp - 4), 0xFFF4F4F6));
         }
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(iconDp), dp(iconDp));
         final boolean pinnedTile = iconDp == 37;
         FrameLayout iconWell = new FrameLayout(host);
         icon.setOutlineProvider(host.roundedOutline(new float[]{dp(8)}));
@@ -1374,9 +1441,11 @@ final class SceneHome {
 
         GradientDrawable selected = glassRim(12, 0x3DFFFFFF, 0xCCFFFFFF);
         tile.setOnFocusChangeListener((v, has) -> {
-            if (has) cardsLastFocus = v;
-            iconWell.setBackground(has ? selected : null);
-            tile.animate().withLayer().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f)
+            if (has && pinnedTile) cardsLastFocus = v;
+            if (pinnedTile) iconWell.setBackground(has ? selected : null);
+            // The library cell supplies its own outline; don’t draw an inner ring too.
+            float scale = has ? (pinnedTile ? 1.06f : 1.025f) : 1f;
+            tile.animate().withLayer().scaleX(scale).scaleY(scale)
                     .setDuration(140).setInterpolator(MainActivity.LIFT).start();
             label.setTextColor(has ? 0xFFFFFFFF : 0xFFB9C4D7);
             label.setTypeface(Ui.font(host, has ? "semibold" : "regular"));
@@ -1645,8 +1714,10 @@ final class SceneHome {
             layer.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
         }
         layer.setClickable(true);
+        layer.setFocusable(false);
 
         ScrollView scroller = new ScrollView(host);
+        scroller.setFocusable(false);
         scroller.setVerticalScrollBarEnabled(false);
         scroller.setClipToPadding(false);
         layer.addView(scroller, new FrameLayout.LayoutParams(
@@ -1687,6 +1758,8 @@ final class SceneHome {
 
         List<MainActivity.AppEntry> all = new ArrayList<>();
         Set<String> seenKeys = new HashSet<>();
+        MainActivity.AppEntry dockOnly = dockJellyfin();
+        if (dockOnly != null) seenKeys.add(dockOnly.key);
         for (MainActivity.AppEntry e : host.apps) {
             if (e == null || e.key == null) continue;
             if (GEAR_KEY.equals(e.key) || MORE_KEY.equals(e.key)) continue;
@@ -1995,6 +2068,16 @@ final class SceneHome {
         hideCardsDrawer();
     }
 
+    boolean restoreReturningService() {
+        Integer provider = returningService;
+        returningService = null;
+        if (provider == null) return false;
+        for (View service : cardServices) {
+            if (provider.equals(service.getTag())) return service.requestFocus();
+        }
+        return false;
+    }
+
     private void hideCardsDrawer() {
         if (cardsDrawer == null) return;
         final View gone = cardsDrawer;
@@ -2040,8 +2123,16 @@ final class SceneHome {
                 labels, actions, -1);
     }
 
+    private MainActivity.AppEntry dockJellyfin() {
+        for (MainActivity.AppEntry e : host.apps) {
+            if ("org.jellyfin.androidtv".equals(e.pkg)) return e;
+        }
+        return null;
+    }
+
     private List<MainActivity.AppEntry> cardAppEntries() {
         List<MainActivity.AppEntry> out = new ArrayList<>();
+        MainActivity.AppEntry jellyfin = dockJellyfin();
         // Respect the pinned order. Inputs and the full grid bookend the dock.
         for (MainActivity.AppEntry e : host.apps) {
             if (MainActivity.INPUTS_KEY.equals(e.key)) { out.add(e); break; }
@@ -2049,10 +2140,12 @@ final class SceneHome {
         int pinned = 0;
         for (MainActivity.AppEntry e : host.apps) {
             if (e.key == null || GEAR_KEY.equals(e.key) || MORE_KEY.equals(e.key)
-                    || MainActivity.INPUTS_KEY.equals(e.key)) continue;
+                    || MainActivity.INPUTS_KEY.equals(e.key) || e == jellyfin) continue;
             out.add(e);
             if (++pinned == 7) break;
         }
+        // Keep the existing seven slots, even when Jellyfin falls beyond the cap.
+        if (jellyfin != null) out.add(jellyfin);
         MainActivity.AppEntry more = new MainActivity.AppEntry();
         more.key = MORE_KEY;
         more.label = I18n.s(host, "All Apps", "Uygulamalar");
@@ -2103,6 +2196,17 @@ final class SceneHome {
             }
         }
         return target;
+    }
+
+    private List<View> moduleFocusTargets() {
+        List<View> targets = new ArrayList<>(5);
+        targets.add(cardWatch);
+        targets.add(cardMid);
+        if (cardNow != null) {
+            LinearLayout music = (LinearLayout) cardNow;
+            for (int i = 0; i < music.getChildCount(); i++) targets.add(music.getChildAt(i));
+        }
+        return targets;
     }
 
     void focusCardsPrimary() {
@@ -2954,6 +3058,7 @@ final class SceneHome {
         labels.add(I18n.s(host, "Reset Layout", "Düzeni Sıfırla"));
         actions.add(() -> {
             host.prefs.edit().remove(MainActivity.PREF_ORDER).remove(MainActivity.PREF_OTHER)
+                    .remove(MainActivity.PREF_PINNED_OVERRIDES)
                     .remove("placement_defaults_v2").apply();
             host.loadApps();
             rebuildDock();
@@ -3642,13 +3747,26 @@ final class SceneHome {
                     if (!down) hideCardsDrawer();
                     return true;
                 }
-                if (k == KeyEvent.KEYCODE_DPAD_UP) {
-                    View cf = host.getCurrentFocus();
-                    if (cf != null && (cf.focusSearch(View.FOCUS_UP) == null
-                            || !isInside(cf.focusSearch(View.FOCUS_UP), cardsDrawer))) {
-                        if (down) hideCardsDrawer();
-                        return true;
+                int direction;
+                switch (k) {
+                    case KeyEvent.KEYCODE_DPAD_UP: direction = View.FOCUS_UP; break;
+                    case KeyEvent.KEYCODE_DPAD_DOWN: direction = View.FOCUS_DOWN; break;
+                    case KeyEvent.KEYCODE_DPAD_LEFT: direction = View.FOCUS_LEFT; break;
+                    case KeyEvent.KEYCODE_DPAD_RIGHT: direction = View.FOCUS_RIGHT; break;
+                    default: direction = 0;
+                }
+                if (direction != 0) {
+                    if (down) {
+                        View current = host.getCurrentFocus();
+                        if (!isInside(current, cardsDrawer)) current = null;
+                        // The fading home still exists under this layer. A window-wide search
+                        // can select those hidden views or leave the visible grid with no focus.
+                        View next = FocusFinder.getInstance().findNextFocus(
+                                (ViewGroup) cardsDrawer, current, direction);
+                        if (next != null) next.requestFocus(direction);
+                        else if (direction == View.FOCUS_UP && current != null) hideCardsDrawer();
                     }
+                    return true;
                 }
                 return false;
             }
@@ -3677,11 +3795,11 @@ final class SceneHome {
                 View target = null;
                 boolean up = k == KeyEvent.KEYCODE_DPAD_UP;
                 if (cardServices.contains(focus)) {
-                    target = up ? nearestCard(focus, java.util.Arrays.asList(cardWatch, cardMid))
+                    target = up ? nearestCard(focus, moduleFocusTargets())
                             : nearestCard(focus, cardAppTiles);
                 } else if (up && cardAppTiles.contains(focus)) {
                     target = nearestCard(focus, cardServices);
-                } else if (!up && (focus == cardWatch || focus == cardMid)) {
+                } else if (!up && (focus == cardWatch || focus == cardMid || isInside(focus, cardNow))) {
                     target = nearestCard(focus, cardServices);
                 }
                 if (target != null) {

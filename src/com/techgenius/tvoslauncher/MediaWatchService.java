@@ -155,6 +155,8 @@ public class MediaWatchService extends NotificationListenerService {
         } catch (Throwable ignored) {
         }
         tracked.clear();
+        lastList = null;
+        now = new Now();
     }
 
     volatile List<MediaController> lastList;
@@ -252,7 +254,8 @@ public class MediaWatchService extends NotificationListenerService {
             String title = text(m, MediaMetadata.METADATA_KEY_DISPLAY_TITLE, MediaMetadata.METADATA_KEY_TITLE);
             if (title.isEmpty()) return;
             if (ContinuePolicy.excludeAudio(pkg, text(m, MediaMetadata.METADATA_KEY_MEDIA_URI),
-                    text(m, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE))) return;
+                    text(m, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
+                    text(m, MediaMetadata.METADATA_KEY_ARTIST))) return;
             String sub = text(m, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, MediaMetadata.METADATA_KEY_ARTIST,
                     MediaMetadata.METADATA_KEY_ALBUM);
             long dur = m.getLong(MediaMetadata.METADATA_KEY_DURATION);
@@ -367,7 +370,8 @@ public class MediaWatchService extends NotificationListenerService {
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.optJSONObject(i);
                 if (o == null || o.optBoolean("dismissed", false) || hidden.contains(o.optString("pkg"))) continue;
-                if (ContinuePolicy.excludeAudio(o.optString("pkg"), o.optString("link"), o.optString("title"))) continue;
+                if (ContinuePolicy.excludeStoredAudio(o.optString("pkg"), o.optString("link"),
+                        o.optString("title"), o.optString("sub"))) continue;
                 if (!ContinuePolicy.visible(o.optLong("ts", now), now, days)) continue;
                 if (o.optLong("dur", 0) > 0 && o.optLong("pos", -1) > o.optLong("dur") * .97) continue;
                 keep.put(o);

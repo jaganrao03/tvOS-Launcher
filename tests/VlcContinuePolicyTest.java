@@ -2,7 +2,11 @@ package com.techgenius.tvoslauncher;
 
 public class VlcContinuePolicyTest {
     private static void expect(boolean expected, String pkg, String uri, String title) {
-        if (ContinuePolicy.excludeAudio(pkg, uri, title) != expected) {
+        expect(expected, pkg, uri, title, "");
+    }
+
+    private static void expect(boolean expected, String pkg, String uri, String title, String artist) {
+        if (ContinuePolicy.excludeAudio(pkg, uri, title, artist) != expected) {
             throw new AssertionError(pkg + " / " + uri + " / " + title);
         }
     }
@@ -20,6 +24,16 @@ public class VlcContinuePolicyTest {
         expect(false, vlc, "content://media/external/video/media/42", "A title.mp3");
         expect(true, vlc, "content://media/external/audio/media/42", "Tagged title");
         expect(false, "some.other.player", "file:///media/a.mp3", "a.mp3");
-        System.out.println("VLC media policy: all 11 cases passed");
+        expect(true, vlc, "", "CW-Audio-Check", "Unknown Artist");
+        expect(true, vlc, "", "Tagged song", "An artist");
+        expect(false, vlc, "", "Feature.MKV", "An artist");
+        expect(false, vlc, "file:///movies/The%20Film.mp4", "Feature", "Unknown Artist");
+        expect(false, "some.other.player", "", "A video", "An artist");
+        if (!ContinuePolicy.excludeStoredAudio(vlc, "", "CW-Audio-Check", "Unknown Artist")
+                || ContinuePolicy.excludeStoredAudio(vlc, "", "A video", "Unknown Album")
+                || ContinuePolicy.excludeStoredAudio(vlc, "file:///movies/clip.mp4", "A video", "Unknown Artist")) {
+            throw new AssertionError("legacy VLC history filter");
+        }
+        System.out.println("VLC media policy: all 19 cases passed");
     }
 }

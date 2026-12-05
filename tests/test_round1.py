@@ -1,11 +1,12 @@
 """Host regressions compile production policy and actual lifecycle/record method bodies."""
 import pathlib
+import os
 import subprocess
 import tempfile
 import unittest
 from test_dock_placement import method, SRC
 
-JSON = '/home/jagan/.hermes/cache/scratch/tvos-v26-tests/json.jar'
+JSON = os.environ.get('TVOS_JSON_JAR', str(pathlib.Path.home() / '.m2/repository/org/json/json/20240303/json-20240303.jar'))
 
 class Round1Tests(unittest.TestCase):
     def test_contract_and_large_backup(self):
@@ -94,11 +95,11 @@ public static void main(String[] args)throws Exception {
         prefix=actual[:actual.index('        resumed = true;')]+'    }'
         java='''package com.techgenius.tvoslauncher;
 class ResumeHarness extends Base {
-String boundProfileId="p1",activeLang="en",activeLook="same"; boolean activeHomeEditorial=true; int recreates;
+String boundProfileId="p1",activeLang="en",activeLook="same"; boolean activeHomeEditorial=true,activeHomeCards=true; int recreates;
 void recreate(){recreates++;} static class Profiles {static String id="p1"; static Profiles current(Object c){return new Profiles();}}
-static class I18n {static String getLang(Object c){return "en";}} static class Scenes {static boolean editorial=true; static String getLook(Object c){return "same";} static boolean isHomeEditorial(Object c){return editorial;}}
+static class I18n {static String getLang(Object c){return "en";}} static class Scenes {static boolean editorial=true,cards=true; static String getLook(Object c){return "same";} static boolean isHomeEditorial(Object c){return editorial;} static boolean isHomeCards(Object c){return cards;}}
 ACTUAL
-public static void main(String[] a){ResumeHarness h=new ResumeHarness();h.onResume();if(h.recreates!=0)throw new AssertionError();Profiles.id="p2";h.onResume();if(h.recreates!=1)throw new AssertionError("profile restore failed to recreate");Profiles.id="p1";Scenes.editorial=false;h.onResume();if(h.recreates!=2)throw new AssertionError("home style change failed to recreate");System.out.println("PASS actual onResume profile + home style guard");}}
+public static void main(String[] a){ResumeHarness h=new ResumeHarness();h.onResume();if(h.recreates!=0)throw new AssertionError();Profiles.id="p2";h.onResume();if(h.recreates!=1)throw new AssertionError("profile restore failed to recreate");Profiles.id="p1";Scenes.editorial=false;h.onResume();if(h.recreates!=2)throw new AssertionError("home style change failed to recreate");Scenes.editorial=true;Scenes.cards=false;h.onResume();if(h.recreates!=3)throw new AssertionError("Cards layout change failed to recreate");System.out.println("PASS actual onResume profile + home style guard");}}
 class Base {protected void onResume(){}}
 '''.replace('ACTUAL',prefix)
         with tempfile.TemporaryDirectory(prefix='resume-') as tmp:
