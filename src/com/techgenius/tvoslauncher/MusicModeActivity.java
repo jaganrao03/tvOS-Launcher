@@ -375,6 +375,12 @@ public class MusicModeActivity extends Activity {
             @Override
             public void fail(String err) {
                 runOnUiThread(() -> {
+                    // A rejected token is a sign-in problem, not a library problem: drop back to
+                    // the Quick Connect screen so a fresh code can be approved.
+                    if (JellyfinClient.SIGNED_OUT.equals(err)) {
+                        showSignIn();
+                        return;
+                    }
                     if (list != null) {
                         list.setAdapter(new ArrayAdapter<>(MusicModeActivity.this,
                                 android.R.layout.simple_list_item_1, new String[]{"Library error — " + err}));
@@ -596,7 +602,10 @@ public class MusicModeActivity extends Activity {
         int code = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         if (down && code == KeyEvent.KEYCODE_BACK) {
-            if (playerView != null && playerView.getVisibility() == View.VISIBLE) {
+            // Step back to the list only when there is a library behind the player. With an
+            // empty library (sign-in or error screen) BACK has to leave Music mode, otherwise
+            // the screen re-renders itself and traps the remote.
+            if (playerView != null && playerView.getVisibility() == View.VISIBLE && !tracks.isEmpty()) {
                 showList();
                 return true;
             }

@@ -186,7 +186,15 @@ final class JellyfinClient {
                 }
                 cb.ok(out);
             } catch (Exception e) {
-                cb.fail(describe(e));
+                String m = describe(e);
+                // An expired or revoked token must send the user back through Quick Connect
+                // instead of dead-ending on a library error (401/403 from /Items).
+                if (authError(m)) {
+                    signOut();
+                    cb.fail(SIGNED_OUT);
+                } else {
+                    cb.fail(m);
+                }
             }
         });
     }
@@ -234,6 +242,13 @@ final class JellyfinClient {
         } catch (Exception e) {
             return "";
         }
+    }
+
+    /** Failure code meaning the stored token was rejected and has been cleared. */
+    static final String SIGNED_OUT = "signed_out";
+
+    private static boolean authError(String m) {
+        return m != null && (m.contains("HTTP 401") || m.contains("HTTP 403"));
     }
 
     private static String describe(Exception e) {
