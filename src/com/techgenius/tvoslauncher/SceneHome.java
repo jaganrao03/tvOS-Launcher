@@ -1616,7 +1616,7 @@ final class SceneHome {
     /** A non-interactive preview behind the scroller, owned by one Discover drawer. */
     private final class DiscoverBackdrop implements ViewTreeObserver.OnGlobalFocusChangeListener {
         final FrameLayout drawer, surface;
-        final ImageView image;
+        final ImageView image, incoming;
         final TextView heading;
         final ExecutorService images = Executors.newFixedThreadPool(2,
                 task -> new Thread(task, "discover-art"));
@@ -1635,6 +1635,12 @@ final class SceneHome {
             image = new ImageView(host);
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
             surface.addView(image, new FrameLayout.LayoutParams(-1, -1));
+            // Second layer for the cross-fade: the previous title's art stays up until the next one is
+            // decoded, so scrubbing never dips to black.
+            incoming = new ImageView(host);
+            incoming.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            incoming.setAlpha(0f);
+            surface.addView(incoming, new FrameLayout.LayoutParams(-1, -1));
             addShade(GradientDrawable.Orientation.LEFT_RIGHT,
                     0xEB090D15, 0x6A090D15, 0x20090D15, 0x22090D15);
             addShade(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1671,10 +1677,13 @@ final class SceneHome {
             generation++;
             host.handler.removeCallbacks(requestArt);
             if (inFlight != null) inFlight.cancel(true);
-            surface.animate().cancel();
-            surface.setAlpha(0f);
-            image.setImageDrawable(null);
-            if (TextUtils.isEmpty(nextArt)) return;
+            // Settle-first: the previous art stays readable while the new title is only a keypress
+            // away. Nothing goes black until we know the new title has no art at all.
+            if (TextUtils.isEmpty(nextArt)) {
+                surface.animate().cancel();
+                surface.animate().alpha(0f).setDuration(140).start();
+                return;
+            }
             Bitmap cached = cache.get(nextArt);
             if (cached != null) reveal(cached);
             else host.handler.postDelayed(requestArt, 150);
@@ -1687,7 +1696,15 @@ final class SceneHome {
             inFlight = images.submit(() -> {
                 Bitmap art = Suggestions.image(host, url, "w1280", 1280);
                 // Watch Next may publish a vertical poster instead of a landscape backdrop.
-                if (art == null || art.getWidth() < 1.3f * art.getHeight()) return;
+                if (art == null || art.getWidth() < 1.3f * art.getHeight()) {
+                    // No usable art: drop the previous title's backdrop rather than leave it lying.
+                    host.handler.post(() -> {
+                        if (cardsDrawer != drawer || !drawer.isAttachedToWindow() || request != generation) return;
+                        surface.animate().cancel();
+                        surface.animate().alpha(0f).setDuration(140).start();
+                    });
+                    return;
+                }
                 host.handler.post(() -> {
                     if (cardsDrawer != drawer || !drawer.isAttachedToWindow() || request != generation) return;
                     cache.put(url, art);
@@ -1697,8 +1714,16 @@ final class SceneHome {
         }
 
         private void reveal(Bitmap art) {
-            image.setImageBitmap(art);
-            surface.animate().alpha(1f).setDuration(200).start();
+            incoming.animate().cancel();
+            incoming.setImageBitmap(art);
+            incoming.setAlpha(0f);
+            incoming.animate().alpha(1f).setDuration(220).withEndAction(() -> {
+                image.setImageBitmap(art);
+                incoming.setAlpha(0f);
+                incoming.setImageDrawable(null);
+            }).start();
+            surface.animate().cancel();
+            surface.animate().alpha(1f).setDuration(160).start();
         }
     }
 
@@ -2194,6 +2219,26 @@ final class SceneHome {
                 best = d;
                 target = candidate;
             }
+        }
+        return target;
+    }
+
+    /** Last-resort DOWN target: nearest focusable candidate whose centre is genuinely below `from`. */
+    private View nearestBelow(View from, List<View> candidates) {
+        if (from == null || candidates == null) return null;
+        int[] a = new int[2];
+        from.getLocationOnScreen(a);
+        float ax = a[0] + from.getWidth() / 2f, ay = a[1] + from.getHeight() / 2f;
+        View target = null;
+        float best = Float.MAX_VALUE;
+        for (View candidate : candidates) {
+            if (candidate == null || !candidate.isFocusable()) continue;
+            int[] b = new int[2];
+            candidate.getLocationOnScreen(b);
+            float dy = (b[1] + candidate.getHeight() / 2f) - ay;
+            if (dy <= 4) continue;
+            float score = dy + Math.abs((b[0] + candidate.getWidth() / 2f) - ax) * 1.8f;
+            if (score < best) { best = score; target = candidate; }
         }
         return target;
     }
@@ -3799,8 +3844,12 @@ final class SceneHome {
                             : nearestCard(focus, cardAppTiles);
                 } else if (up && cardAppTiles.contains(focus)) {
                     target = nearestCard(focus, cardServices);
-                } else if (!up && (focus == cardWatch || focus == cardMid || isInside(focus, cardNow))) {
+                } else if (!up && (isInside(focus, cardWatch) || isInside(focus, cardMid) || isInside(focus, cardNow))) {
                     target = nearestCard(focus, cardServices);
+                    // If the geometric pick misses (a card rebuilt under the focus, or focus sitting on
+                    // a card child), go to the nearest service tile instead of letting the system
+                    // default jump up to the profile chip in the header.
+                    if (target == null) target = nearestBelow(focus, cardServices);
                 }
                 if (target != null) {
                     if (down) target.requestFocus();
