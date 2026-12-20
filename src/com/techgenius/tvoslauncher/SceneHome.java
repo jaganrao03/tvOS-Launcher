@@ -89,6 +89,9 @@ final class SceneHome {
     boolean editorial;
     /** Cards Home: centred glass clock + three glass cards (pref home_cards). */
     boolean cards;
+    private final boolean cinemaGlass;
+    private final List<View> picks = new ArrayList<>();
+    private static final String GLASS_PREF = "cinema_glass_v1";
     LinearLayout cardsRow;
     View cardWatch, cardMid;
     final List<View> cardAppTiles = new ArrayList<>();
@@ -141,6 +144,7 @@ final class SceneHome {
         this.host = host;
         this.editorial = Scenes.isHomeEditorial(host);
         this.cards = Scenes.isHomeCards(host) && this.editorial;
+        cinemaGlass = cards && Profiles.homePrefs(host).getBoolean(GLASS_PREF, false);
         this.focusedDockIdx = host.prefs.getInt("last_dock_idx", 0);
         this.sceneView = new Scenes.SceneView(host);
         this.sceneView.setOnSceneChangedListener(bg -> {
@@ -533,14 +537,15 @@ final class SceneHome {
     private void cardsGlass(View view, float radius, int color) {
         MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
                 dp(radius), color, host.glassSource, host.screenW, host.screenH, host.unit);
-        glass.lens = 0f;
-        glass.rimStrength = .24f;
+        glass.lens = cinemaGlass ? dp(3) : 0f;
+        glass.rimStrength = cinemaGlass ? .84f : .24f;
         view.setBackground(glass);
     }
 
     private void cardsFocus(View view, float radius) {
         view.setDefaultFocusHighlightEnabled(false);
         GradientDrawable ring = glassRim(radius, 0, 0xE6FFFFFF);
+        if (cinemaGlass) ring.setStroke(dp(2.25f), Color.WHITE);
         view.setOnFocusChangeListener((v, has) -> {
             v.setForeground(has ? ring : null);
             v.animate().withLayer().scaleX(has ? 1.03f : 1f).scaleY(has ? 1.03f : 1f)
@@ -668,9 +673,16 @@ final class SceneHome {
 
         LinearLayout modules = compactModules = new LinearLayout(host);
         modules.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        cardsRow.addView(modules, new LinearLayout.LayoutParams(-1, dp(51)));
+        modules.setClipChildren(false);
+        picks.clear();
+        cardsRow.addView(modules, new LinearLayout.LayoutParams(-1, dp(cinemaGlass ? 86 : 51)));
         int moduleWidth = Math.max(1, host.screenW - dp(88));
-        modules.addView(cardWatch, new LinearLayout.LayoutParams(Math.round(moduleWidth * .278f), -1));
+        modules.addView(cardWatch, new LinearLayout.LayoutParams(Math.round(moduleWidth * (cinemaGlass ? .221f : .278f)), -1));
+        if (cinemaGlass) {
+            addPick(modules, "Telugu", "te");
+            addPick(modules, "Tamil", "ta");
+            addPick(modules, "Hindi", "hi");
+        }
         LinearLayout.LayoutParams weather = new LinearLayout.LayoutParams(Math.round(moduleWidth * .182f), -1);
         weather.leftMargin = dp(9);
         modules.addView(cardMid, weather);
@@ -679,10 +691,11 @@ final class SceneHome {
         List<StreamingActivity.Svc> services = StreamingActivity.loadServices(host);
         cardServices.clear();
         LinearLayout.LayoutParams heading = new LinearLayout.LayoutParams(-1, dp(20));
-        heading.topMargin = dp(12);
+        heading.topMargin = dp(cinemaGlass ? 8 : 12);
         cardsRow.addView(homeSection(I18n.s(host, "Browse by service", "Servise göre göz at")), heading);
         LinearLayout platforms = new LinearLayout(host);
         platforms.setGravity(Gravity.CENTER_VERTICAL);
+        if (cinemaGlass) cardsGlass(platforms, 15, 0x57142437);
         int count = 0;
         for (StreamingActivity.Svc svc : services) if (svc.provider > 0) count++;
         boolean scroll = count > 12;
@@ -703,7 +716,7 @@ final class SceneHome {
         cardsDock = new LinearLayout(host);
         cardsDock.setGravity(Gravity.CENTER);
         cardsDock.setClipChildren(false);
-        cardsGlass(cardsDock, 13.5f, 0x72131C2C);
+        cardsGlass(cardsDock, cinemaGlass ? 19 : 13.5f, cinemaGlass ? 0x6412243A : 0x72131C2C);
         cardsRow.addView(cardsDock, new LinearLayout.LayoutParams(-1, dp(71)));
         for (MainActivity.AppEntry app : apps) {
             View tile = buildAppTile(app, 37, 10f);
@@ -719,6 +732,7 @@ final class SceneHome {
 
         View previousDock = dockKey != null ? cardsDock.findViewWithTag(dockKey) : null;
         cardsLastFocus = previousDock != null ? previousDock : cardsDock.getChildCount() > 1 ? cardsDock.getChildAt(1) : cardWatch;
+        if (cinemaGlass && previousDock == null) cardsLastFocus = cardWatch;
         if (returnKey != null) drawerReturnFocus = cardsDock.findViewWithTag(returnKey);
         if (cardsDrawer == null) {
             View restore = null;
@@ -735,13 +749,80 @@ final class SceneHome {
         });
     }
 
+    /** Populate in fixed language order without moving focus as artwork arrives. */
+    private void addPick(LinearLayout parent, String language, String code) {
+        FrameLayout tile = new FrameLayout(host);
+        tile.setVisibility(View.GONE);
+        tile.setOutlineProvider(host.roundedOutline(new float[]{dp(15)}));
+        tile.setClipToOutline(true);
+        cardsGlass(tile, 15, 0x73112035);
+        cardsFocus(tile, 15);
+        picks.add(tile);
+        LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, -1, 1f);
+        slot.leftMargin = dp(9);
+        parent.addView(tile, slot);
+        host.io.execute(() -> {
+            StreamShelf.Poster p = StreamShelf.regional(host, code);
+            if (p == null) return;
+            String uri = NuvioNext.titleUri(p.kind, p.id);
+            if (uri == null) return;
+            Bitmap art = Suggestions.image(host, p.backdropUrl.replace("/w1280/", "/w780/"), "w780", 340);
+            host.handler.post(() -> {
+                if (host.isDestroyed() || parent != compactModules) return;
+                if (art != null) {
+                    ImageView image = new ImageView(host);
+                    image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    image.setImageBitmap(art);
+                    tile.addView(image, new FrameLayout.LayoutParams(-1, -1));
+                }
+                View shade = new View(host);
+                GradientDrawable fade = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{0x13051222, 0x1D051222, 0xE9030915});
+                fade.setStroke(dp(1), 0x65E3F2FF);
+                fade.setCornerRadius(dp(15));
+                shade.setBackground(fade);
+                tile.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+                TextView badge = cardLine(language, 9.5f, "medium", Color.WHITE);
+                badge.setPadding(dp(7), dp(2), dp(7), dp(2));
+                badge.setBackground(glassRim(10, 0x9B091525, 0x55E8F6FF));
+                FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+                corner.setMargins(dp(9), dp(8), 0, 0);
+                tile.addView(badge, corner);
+                TextView title = cardLine(p.title, 12f, "semibold", Color.WHITE);
+                title.setSingleLine(false);
+                title.setMaxLines(2);
+                title.setShadowLayer(dp(3), 0, dp(1), Color.BLACK);
+                title.setPadding(dp(10), 0, dp(9), dp(8));
+                tile.addView(title, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+                tile.setFocusable(true);
+                tile.setContentDescription("Open in Nuvio: " + language + " · " + p.title);
+                tile.setOnClickListener(v -> {
+                    Intent link = new Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(NuvioNext.PKG);
+                    if (!Suggestions.start(host, link)) openAppByPackage(NuvioNext.PKG, v);
+                });
+                setPickVisibility();
+            });
+        });
+    }
+
+    private void setPickVisibility() {
+        for (int i = 0; i < picks.size(); i++) {
+            View v = picks.get(i);
+            boolean show = v.isFocusable() && (cardNow == null || i == 0);
+            if (!show && v.hasFocus()) cardWatch.requestFocus();
+            v.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private View buildCompactWatch(WatchCardData item) {
         LinearLayout tile = new LinearLayout(host);
         tile.setGravity(Gravity.CENTER_VERTICAL);
         tile.setPadding(dp(11), 0, dp(9), 0);
-        cardsGlass(tile, 11, 0x96101723);
-        cardsFocus(tile, 11);
+        cardsGlass(tile, cinemaGlass ? 15 : 11, cinemaGlass ? 0x80323767 : 0x96101723);
+        cardsFocus(tile, cinemaGlass ? 15 : 11);
         tile.setFocusable(true);
+        // Long-pressing Weather with a pointer leaves Android in touch mode on recreation.
+        if (cinemaGlass) tile.setFocusableInTouchMode(true);
         bindCompactWatch(tile, item);
         return tile;
     }
@@ -765,12 +846,16 @@ final class SceneHome {
         LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(0, -2, 1f);
         lineParams.leftMargin = dp(10);
         tile.addView(lines, lineParams);
-        lines.addView(cardLine(I18n.s(host, "Continue Watching", "İzlemeye devam"), 12f, "semibold", 0xFFF4F8FF));
-        TextView detail = cardLine(item == null ? I18n.s(host, "Nothing in progress", "Devam eden bir şey yok") : item.title,
+        String action = cinemaGlass && item == null ? "Nuvio" : I18n.s(host, "Continue Watching", "İzlemeye devam");
+        lines.addView(cardLine(action, cinemaGlass && item == null ? 18f : 12f, "semibold", 0xFFF4F8FF));
+        TextView detail = cardLine(item == null ? (cinemaGlass ? "Movies & series" : I18n.s(host, "Nothing in progress", "Devam eden bir şey yok")) : item.title,
                 10f, "regular", 0xFFB9C4D7);
         LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
         detailParams.topMargin = dp(3);
         lines.addView(detail, detailParams);
+        if (cinemaGlass && item != null && NuvioNext.PKG.equals(item.pkg) && item.subtitle != null) {
+            lines.addView(cardLine(item.subtitle, 9f, "medium", 0xFFE3DDFB));
+        }
         if (item != null && HomeComposition.progressVisible(item.progress)) {
             android.widget.ProgressBar progress = new android.widget.ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal);
             progress.setMax(1000);
@@ -795,8 +880,14 @@ final class SceneHome {
     private View buildCompactWeather() {
         cardsWeatherView = new WeatherView(host, false, host.unit, true);
         cardsWeatherView.setContentDescription(I18n.s(host, "Weather forecast", "Hava tahmini"));
-        cardsGlass(cardsWeatherView, 11, 0x96101723);
-        cardsFocus(cardsWeatherView, 11);
+        cardsGlass(cardsWeatherView, cinemaGlass ? 15 : 11, cinemaGlass ? 0x78182840 : 0x96101723);
+        cardsFocus(cardsWeatherView, cinemaGlass ? 15 : 11);
+        // A reversible, profile-local choice; a normal click still shows the forecast.
+        cardsWeatherView.setOnLongClickListener(v -> {
+            Profiles.homePrefs(host).edit().putBoolean(GLASS_PREF, !cinemaGlass).apply();
+            host.recreate();
+            return true;
+        });
         cardsWeatherView.setFocusable(true);
         cardsWeatherView.setOnClickListener(v -> host.showWeather());
         refreshWeatherBtn();
@@ -811,6 +902,7 @@ final class SceneHome {
                 if (cardNow.hasFocus()) cardMid.requestFocus();
                 compactModules.removeView(cardNow);
                 cardNow = null;
+                setPickVisibility();
                 compactMusicTitle = null;
                 compactMusicToggle = null;
             }
@@ -822,6 +914,7 @@ final class SceneHome {
         lastNowSig = sig;
         if (cardNow == null) {
             cardNow = buildCompactMusic(now);
+            setPickVisibility();
             LinearLayout.LayoutParams media = new LinearLayout.LayoutParams(
                     Math.round(Math.max(1, host.screenW - dp(88)) * .278f), -1);
             media.leftMargin = dp(9);
@@ -1442,6 +1535,7 @@ final class SceneHome {
         GradientDrawable selected = glassRim(12, 0x3DFFFFFF, 0xCCFFFFFF);
         tile.setOnFocusChangeListener((v, has) -> {
             if (has && pinnedTile) cardsLastFocus = v;
+            if (cinemaGlass && pinnedTile) host.tintEdge(has && !moreTile ? e.color : 0, true);
             if (pinnedTile) iconWell.setBackground(has ? selected : null);
             // The library cell supplies its own outline; don’t draw an inner ring too.
             float scale = has ? (pinnedTile ? 1.06f : 1.025f) : 1f;
@@ -1975,7 +2069,7 @@ final class SceneHome {
         View first = null;
         final int mTop = dp(6);
 
-        List<NuvioNext.Row> nuvio = NuvioNext.load(host);
+        List<NuvioNext.Row> nuvio = host.cwEnabled() ? NuvioNext.load(host) : new ArrayList<>();
         if (!nuvio.isEmpty()) {
             col.addView(shelfTitle(I18n.s(host, "Continue watching", "İzlemeye devam et")));
             LinearLayout row = new LinearLayout(host);
@@ -2246,6 +2340,7 @@ final class SceneHome {
     private List<View> moduleFocusTargets() {
         List<View> targets = new ArrayList<>(5);
         targets.add(cardWatch);
+        targets.addAll(picks);
         targets.add(cardMid);
         if (cardNow != null) {
             LinearLayout music = (LinearLayout) cardNow;
@@ -2255,7 +2350,7 @@ final class SceneHome {
     }
 
     void focusCardsPrimary() {
-        View target = cardsLastFocus != null ? cardsLastFocus : cardWatch;
+        View target = cinemaGlass ? cardWatch : (cardsLastFocus != null ? cardsLastFocus : cardWatch);
         if (target != null) target.requestFocus();
     }
 
@@ -2332,6 +2427,10 @@ final class SceneHome {
 
     private List<WatchCardData> loadWatchCards() {
         List<WatchCardData> out = new ArrayList<>();
+        // The compact row has room for one resume target. Prefer the publisher's
+        // episode-specific intent over a generic app launch for the same title.
+        if (cinemaGlass) appendNuvio(out, 1);
+        if (!out.isEmpty()) return out;
         List<Suggestions.Item> cw = MediaWatchService.Store.list(host);
         for (Suggestions.Item it : cw) {
             if (out.size() >= 3) break;
@@ -2356,9 +2455,13 @@ final class SceneHome {
             }
             out.add(c);
         }
-        // Nuvio's own Continue watching row (Android TV Watch Next); skip titles already listed
+        if (!cinemaGlass) appendNuvio(out, 3);
+        return out;
+    }
+
+    private void appendNuvio(List<WatchCardData> out, int limit) {
         for (NuvioNext.Row r : NuvioNext.load(host)) {
-            if (out.size() >= 3) break;
+            if (out.size() >= limit) break;
             boolean dup = false;
             for (WatchCardData o : out) if (r.title.equalsIgnoreCase(o.title)) dup = true;
             if (dup) continue;
@@ -2378,7 +2481,6 @@ final class SceneHome {
             }
             out.add(c);
         }
-        return out;
     }
 
     /** "  ·  done by 10:32 PM" for a title with this many minutes left. */
@@ -3844,7 +3946,7 @@ final class SceneHome {
                             : nearestCard(focus, cardAppTiles);
                 } else if (up && cardAppTiles.contains(focus)) {
                     target = nearestCard(focus, cardServices);
-                } else if (!up && (isInside(focus, cardWatch) || isInside(focus, cardMid) || isInside(focus, cardNow))) {
+                } else if (!up && (picks.contains(focus) || isInside(focus, cardWatch) || isInside(focus, cardMid) || isInside(focus, cardNow))) {
                     target = nearestCard(focus, cardServices);
                     // If the geometric pick misses (a card rebuilt under the focus, or focus sitting on
                     // a card child), go to the nearest service tile instead of letting the system

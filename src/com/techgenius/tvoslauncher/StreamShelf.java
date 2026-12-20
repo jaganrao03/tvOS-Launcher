@@ -50,6 +50,25 @@ final class StreamShelf {
         return out;
     }
 
+    /** Public discovery only. Never request, persist or infer a Nuvio profile here. */
+    static Poster regional(Context c, String language) {
+        try {
+            JSONObject cfg = StreamingActivity.readConfig(c);
+            if (cfg == null) return null;
+            String key = cfg.optString("tmdb_key", "").trim();
+            if (key.isEmpty()) return null;
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+            String today = fmt.format(new java.util.Date());
+            List<Poster> picks = discover(key, "en-US", "movie", "&with_original_language=" + language
+                    + "&include_adult=false&sort_by=popularity.desc&primary_release_date.lte=" + today);
+            List<Poster> usable = new ArrayList<>();
+            for (Poster p : picks) if (p.backdropUrl != null && !p.title.isEmpty()) usable.add(p);
+            if (!usable.isEmpty()) return usable.get(java.util.Calendar.getInstance().get(
+                    java.util.Calendar.DAY_OF_YEAR) % Math.min(5, usable.size()));
+        } catch (Exception unavailable) { /* Offline: keep the local home controls. */ }
+        return null;
+    }
+
     private static List<Poster> discover(String key, String lang, String kind, String params) throws Exception {
         List<Poster> out = new ArrayList<>();
         JSONObject o = new JSONObject(get(TMDB + "/discover/" + kind + "?api_key=" + key + "&language=" + lang + params));
