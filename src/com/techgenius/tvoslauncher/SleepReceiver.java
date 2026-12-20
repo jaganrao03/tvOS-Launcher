@@ -5,10 +5,10 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.widget.Toast;
 
 /**
- * Sleep support for Control Center: Power Off and the Sleep Timer turn the TV screen off
- * through ControlPanelOverlay.showScreenOff() or AccessibilityService sleep.
+ * Shared standby action for Control Center, remote mappings and the sleep timer.
  */
 public class SleepReceiver extends BroadcastReceiver {
 
@@ -16,8 +16,15 @@ public class SleepReceiver extends BroadcastReceiver {
         return true;
     }
 
-    /** Projector-safe screen-off first (keeps Wanbo projector running); falls back to accessibility sleep. */
     static boolean sleepNow(Context c) {
+        // A projector blackout is not standby on the living-room TV: it holds a wake lock.
+        if (ControlPanelOverlay.isLushan()) {
+            if (PowerService.sleep()) return true;
+            Toast.makeText(c, I18n.s(c, "Standby unavailable. Check Button Mapper in Accessibility.",
+                    "Bekleme kullanılamıyor. Erişilebilirlik ayarlarını kontrol edin."), Toast.LENGTH_LONG).show();
+            return false;
+        }
+        // Preserve the projector-safe option on other hardware.
         if (ControlPanelOverlay.showScreenOff(c)) {
             return true;
         }

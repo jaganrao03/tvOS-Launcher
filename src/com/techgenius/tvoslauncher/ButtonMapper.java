@@ -450,7 +450,7 @@ public final class ButtonMapper {
             return I18n.s(c, "Lock Screen", "Kilit Ekranı");
         }
         if (TARGET_POWER_OFF.equals(target)) {
-            return I18n.s(c, "Power Off (Screen Off)", "Kapat (Ekranı Kapat)");
+            return ControlPanelOverlay.powerLabel(c);
         }
         if (target.startsWith(TARGET_KEYCODE_PREFIX)) {
             try {
@@ -795,7 +795,7 @@ public final class ButtonMapper {
         targets.add(TARGET_AMBIENT);
 
         // 4. Power Off (Screen Off)
-        labels.add("⏻  " + I18n.s(a, "Power Off (Screen Off)", "Kapat (Ekranı Kapat)"));
+        labels.add("⏻  " + ControlPanelOverlay.powerLabel(a));
         targets.add(TARGET_POWER_OFF);
 
         // 5. Send Key Code (Media, Mute, Input, Subtitles, Custom KeyCode...)

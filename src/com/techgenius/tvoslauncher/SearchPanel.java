@@ -536,13 +536,17 @@ final class SearchPanel {
         }});
         l.add(new Object[]{tr("Refresh Carousel", "Vitrin Yenile"), "refresh reload news recommendations yenile haberler \u00f6neriler", "refresh", (Runnable) () -> { close(); a.refreshAll(); }});
         l.add(new Object[]{"Wi-Fi", "wifi network internet a\u011f", "wifi", settings(Settings.ACTION_WIFI_SETTINGS)});
-        l.add(new Object[]{"Bluetooth", "bluetooth remote controller headphones speaker pair kumanda kulakl\u0131k hoparl\u00f6r", "gamepad", settings(Settings.ACTION_BLUETOOTH_SETTINGS)});
+        l.add(new Object[]{"Bluetooth", "bluetooth remote controller headphones speaker pair kumanda kulakl\u0131k hoparl\u00f6r", "gamepad", (Runnable) () -> ControlPanelOverlay.openBluetoothSettings(a)});
         l.add(new Object[]{tr("Sound", "Ses"), "sound audio volume speaker ses hoparl\u00f6r", "audio", settings("android.settings.SOUND_SETTINGS")});
         l.add(new Object[]{tr("Display", "Ekran"), "display resolution screen picture ekran \u00e7\u00f6z\u00fcn\u00fcrl\u00fck g\u00f6r\u00fcnt\u00fc", "present", settings(Settings.ACTION_DISPLAY_SETTINGS)});
-        l.add(new Object[]{tr("Screen Saver", "Ekran Koruyucu"), "screensaver dream ambient ekran koruyucu", "moon", settings("android.settings.DREAM_SETTINGS")});
+        l.add(new Object[]{tr("Screen Saver", "Ekran Koruyucu"), "screensaver dream ambient ekran koruyucu", "moon", (Runnable) () -> {
+            if (!Suggestions.start(a, new Intent("android.settings.DREAM_SETTINGS"))) {
+                Suggestions.start(a, new Intent(a, AmbientPreviewActivity.class));
+            }
+        }});
         l.add(new Object[]{tr("Date & Time", "Tarih ve Saat"), "date time clock tarih saat", "timer", settings(Settings.ACTION_DATE_SETTINGS)});
         l.add(new Object[]{tr("Accessibility", "Eri\u015filebilirlik"), "accessibility captions eri\u015filebilirlik altyaz\u0131", "accessibility", settings(Settings.ACTION_ACCESSIBILITY_SETTINGS)});
-        l.add(new Object[]{tr("Apps", "Uygulamalar"), "apps applications uninstall storage uygulamalar kald\u0131r depolama", "memory", settings(Settings.ACTION_APPLICATION_SETTINGS)});
+        l.add(new Object[]{tr("Apps", "Uygulamalar"), "apps applications uninstall storage uygulamalar kald\u0131r depolama", "memory", settings(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)});
         l.add(new Object[]{tr("Storage", "Depolama"), "storage space memory depolama alan bellek", "memory", settings(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)});
         l.add(new Object[]{tr("TV Settings", "TV Ayarlar\u0131"), "settings system device ayarlar sistem cihaz", "gear", settings(Settings.ACTION_SETTINGS)});
         return l;

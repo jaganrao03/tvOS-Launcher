@@ -1014,7 +1014,7 @@ public class SettingsActivity extends Activity {
                 });
         row(tr("Manage system apps in TV settings…", "TV ayarlarında uygulamaları yönet…"),
                 () -> "›",
-                () -> Suggestions.start(this, new Intent(Settings.ACTION_APPLICATION_SETTINGS)));
+                () -> Suggestions.start(this, new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)));
         infoNote(tr("Tip: Hold OK on any app on the home screen dock to move or hide it.",
                 "İpucu: Ana ekran dock'undaki herhangi bir uygulamayı taşımak veya gizlemek için OK tuşuna basılı tutun."));
     }
@@ -2369,7 +2369,7 @@ public class SettingsActivity extends Activity {
                     ButtonMapper.setTarget(this, keyCode, tapCount, ButtonMapper.TARGET_LOCK_SCREEN);
                     closeSubMenu();
                 });
-        choiceRow("⏻  " + tr("Power Off (Screen Off)", "Kapat (Ekranı Kapat)"),
+        choiceRow("⏻  " + ControlPanelOverlay.powerLabel(this),
                 null,
                 ButtonMapper.TARGET_POWER_OFF.equals(current),
                 () -> {

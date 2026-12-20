@@ -1995,7 +1995,8 @@ final class SceneHome {
                     host.returningFromSettings = true;
                     host.startActivity(new Intent(host, SettingsActivity.class));
                 } else {
-                    host.startSafe(new Intent((String) t[2]));
+                    if (Settings.ACTION_BLUETOOTH_SETTINGS.equals(t[2])) ControlPanelOverlay.openBluetoothSettings(host);
+                    else host.startSafe(new Intent((String) t[2]));
                 }
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(120), dp(52));
@@ -2350,6 +2351,7 @@ final class SceneHome {
     }
 
     void focusCardsPrimary() {
+        if (host.pickerLayer != null || host.menuLayer != null) return;
         View target = cinemaGlass ? cardWatch : (cardsLastFocus != null ? cardsLastFocus : cardWatch);
         if (target != null) target.requestFocus();
     }

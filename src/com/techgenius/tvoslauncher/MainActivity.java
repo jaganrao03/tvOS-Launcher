@@ -3945,8 +3945,16 @@ public class MainActivity extends Activity {
         layer.setAlpha(0f);
         panel.setTranslationY(-dp(10));
         layer.animate().alpha(1f).setDuration(200).start();
-        panel.animate().translationY(0).setDuration(260).setInterpolator(EASE).start();
-        if (!cells.isEmpty()) cells.get(0).requestFocus();
+        // A wake or a Home refresh can move focus back under the entering panel.
+        // Recheck after layout, without undoing quick D-pad input or reopening a closed panel.
+        Runnable focusPanel = () -> {
+            if (pickerLayer == layer && menuLayer == null && !cells.isEmpty()
+                    && !cells.contains(getCurrentFocus())) cells.get(0).requestFocus();
+        };
+        if (!cells.isEmpty()) cells.get(0).setFocusableInTouchMode(true);
+        focusPanel.run();
+        panel.animate().translationY(0).setDuration(260).setInterpolator(EASE)
+                .withEndAction(focusPanel).start();
     }
 
     interface Status {

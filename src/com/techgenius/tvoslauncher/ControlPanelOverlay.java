@@ -365,8 +365,8 @@ public final class ControlPanelOverlay {
                     }, false));
         }
         if (isItemEnabled(c, ITEM_POWER)) {
-            capsules.add(new CapsuleSpec("power", I18n.s(c, "Power Off", "Kapat"),
-                    () -> I18n.s(c, "Screen Off", "Ekranı Kapat"),
+            capsules.add(new CapsuleSpec("power", isLushan() ? I18n.s(c, "Power", "Güç") : I18n.s(c, "Power Off", "Kapat"),
+                    () -> isLushan() ? powerLabel(c) : I18n.s(c, "Screen Off", "Ekranı Kapat"),
                     v -> {
                         dismissAll(c);
                         SleepReceiver.sleepNow(c);
@@ -392,6 +392,8 @@ public final class ControlPanelOverlay {
 
         String[] itemKeys = {ITEM_INPUTS, ITEM_MAPPER, ITEM_SETTINGS, ITEM_SEARCH};
         String[] icons = {"input", "remote", "gear", "search"};
+        String[] names = {I18n.s(c, "Inputs", "Girişler"), I18n.s(c, "Button Mapper", "Tuş Eşleme"),
+                I18n.s(c, "Settings", "Ayarlar"), I18n.s(c, "Search", "Ara")};
         Runnable[] actions = {onInputs, onButtonMapper, onSettings, onSearch};
         List<Integer> enabledSmallIdx = new ArrayList<>();
         for (int i = 0; i < itemKeys.length; i++) {
@@ -406,10 +408,12 @@ public final class ControlPanelOverlay {
         for (int sIdx = 0; sIdx < enabledSmallIdx.size(); sIdx++) {
             int i = enabledSmallIdx.get(sIdx);
             final Runnable act = actions[i];
-            outCells.add(makeTile(c, panel, sIdx * (small + gap), y4, small, small, unit, screenW, screenH, glassSource,
+            View shortcut = makeTile(c, panel, sIdx * (small + gap), y4, small, small, unit, screenW, screenH, glassSource,
                     icons[i], null, null, v -> {
                         if (act != null) act.run();
-                    }));
+                    });
+            shortcut.setContentDescription(names[i]);
+            outCells.add(shortcut);
         }
 
         int totalH = !enabledSmallIdx.isEmpty()
@@ -934,6 +938,16 @@ public final class ControlPanelOverlay {
         return false;
     }
 
+    static boolean isLushan() {
+        return "lushan".equalsIgnoreCase(android.os.Build.DEVICE)
+                && "Hisense".equalsIgnoreCase(android.os.Build.MANUFACTURER);
+    }
+
+    static String powerLabel(Context c) {
+        return isLushan() ? I18n.s(c, "Standby", "Bekleme")
+                : I18n.s(c, "Power Off (Screen Off)", "Kapat (Ekranı Kapat)");
+    }
+
     public static void openWifiSettings(Context c) {
         if (launchCustomAction(c, ACTION_WIFI)) return;
         startExternal(c, new Intent(Settings.ACTION_WIFI_SETTINGS), new Intent(Settings.ACTION_SETTINGS));
@@ -942,6 +956,11 @@ public final class ControlPanelOverlay {
     /** Opens Bluetooth or Remotes & Accessories / Connected Devices settings on Android TV / Google TV. */
     public static void openBluetoothSettings(Context c) {
         if (launchCustomAction(c, ACTION_BLUETOOTH)) return;
+        // This firmware has no BLUETOOTH_SETTINGS handler. Let TV Settings manage
+        // pairing and existing devices; the launcher needs no Nearby Devices grant.
+        if (isLushan() && startExternal(c, new Intent("android.settings.SLICE_SETTINGS")
+                .setPackage("com.android.tv.settings")
+                .putExtra("slice_uri", "content://com.android.tv.settings.accessories.sliceprovider/general"))) return;
         Intent connectedDevices = new Intent("com.android.tv.settings.CONNECTED_DEVICES");
         Intent googleBtServices = new Intent().setComponent(new ComponentName(
                 "com.droidlogic.android.tv.connecteddevices",
